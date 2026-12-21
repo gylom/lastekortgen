@@ -1,0 +1,18 @@
+# New paths must be approved explicitly.
+*
+!/.gitignore
+!/README.md
+!/admin_auth.py
+!/app.py
+!/arkiv.py
+!/jobber.py
+!/kort.py
+!/lesing.py
+!/ocr_ko.py
+!/settings.py
+!/statistikk.py
+!/index.html
+!/requirements.txt
+!/deploy/
+!/deploy/web.config
+!/deploy/Register-Lastekort.ps1
