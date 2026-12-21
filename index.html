@@ -1,0 +1,855 @@
+<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lastekort</title>
+<style>
+:root{--ink:#182c3f;--muted:#506477;--edge:#c8d4dc;--teal:#056456;--navy:#182f43;--shadow:0 3px 13px #15334d0b}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#edf2f5;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(105deg,#132a3d,#254760);color:white;padding:15px max(4vw,calc((100vw - 1490px)/2));border-bottom:3px solid #43bda5}
+.brand{display:flex;gap:12px;align-items:center}.markLogo{display:grid;place-items:center;width:36px;height:36px;background:#d5f7e9;color:#174b42;border-radius:9px;font-size:25px}.terminal{font-weight:600;color:#d3e3ed}.terminal:before{content:"";display:inline-block;width:8px;height:8px;background:#76d6bf;border-radius:50%;margin-right:8px}
+main{max-width:1550px;margin:auto;padding:22px 3vw 52px}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:20px;letter-spacing:-.4px;margin-bottom:12px}p{margin:8px 0 12px}
+nav{display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border:1px solid var(--edge);background:#dfe8ee;border-radius:12px;margin-bottom:18px}nav button{background:transparent;border-color:transparent}nav button[aria-pressed=true]{background:var(--navy);color:white}
+section,article,details{background:white;border:1px solid var(--edge);border-radius:14px;padding:19px;margin-bottom:14px;box-shadow:var(--shadow)}details{padding:12px 16px}summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:10px}
+label{display:inline-grid;gap:5px;font-size:13px;color:#40566a;font-weight:650;margin:3px 10px 10px 0}
+input,select,button{font:inherit;color:var(--ink);border:1px solid #b6c6d2;border-radius:7px;padding:8px 11px;max-width:100%;min-width:0}
+input,select{background:white;font-size:15px;font-weight:450}input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #358dbb;outline-offset:2px}
+button{cursor:pointer;background:#f4f7fa;font-size:14px;font-weight:650;transition:background .15s,box-shadow .15s}button:hover:not(:disabled){box-shadow:0 2px 6px #173a4d26;background:#e3edf2}
+button.primary,#local{color:white;background:var(--teal);border-color:var(--teal)}button.primary:hover:not(:disabled),#local:hover{background:#064f46}button:disabled{opacity:.48;cursor:default}
+.upload{display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:12px 16px;border:1px dashed #a2b6c3;border-radius:10px;background:#f6f9fb}.upload label{margin:0}.upload input{max-width:min(420px,100%)}.samples{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+.small,#modeInfo,#summary,#status,small{color:var(--muted);font-size:14px}
+#navigation{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--edge);padding-top:14px}progress{height:7px;max-width:140px;accent-color:var(--teal)}
+.grid{display:grid;grid-template-columns:minmax(260px,.82fr) minmax(450px,1.18fr);gap:16px;align-items:start}.document{position:sticky;top:12px;background:#edf3f6}.document h2{font-size:17px}.preview{display:block;width:100%;max-height:76vh;object-fit:contain;background:white;border:1px solid #ccd5dd;border-radius:6px;margin-bottom:6px}#zoom{cursor:zoom-in}
+#choose:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}#local{background:#15743a;box-shadow:0 0 0 3px #d2efda}#warn:not(:empty),#problem:not(:empty){padding:9px 12px;border-radius:7px;font-size:14px;font-weight:600}#warn:not(:empty){background:#fff1d9;color:#704a12}#problem:not(:empty),#notice:not(:empty){background:#fff0e6;color:#823c21}#notice:not(:empty){position:sticky;top:6px;z-index:3;padding:12px;border:1px solid #dba278;border-radius:8px;margin-bottom:12px}
+#proposal{font-weight:650;color:#285772}fieldset.line{min-width:0;margin:15px 0 18px;border:1px solid #adbfcc;border-left:5px solid #3b6b8b;border-radius:10px;padding:12px 14px 15px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 12px;background:#f1f6fa}fieldset.line:nth-of-type(even){border-left-color:#528674;background:#f1f7f4}
+legend{padding:3px 10px;border-radius:5px;font-size:13px;font-weight:750;color:white;background:#315773}.line:nth-of-type(even) legend{background:#3e6b5d}.line label{margin:0}.line input,.line select{width:100%;font-variant-numeric:tabular-nums}.line button{align-self:end;background:transparent;color:#834337;border-color:#ccb9b3}
+.invalid{outline:2px solid #b52828;background:#fff0ef;animation:pulse 1.8s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 4px #ffbcba}}#cnt input{width:130px}
+#output{display:flex;align-items:center;justify-content:space-between;gap:14px}#output h2{margin:0}#output.ready{position:sticky;bottom:8px;z-index:2;background:#f3fff7;border:2px solid #4a9e65;box-shadow:0 4px 22px #1c50382f}#output.ready button{background:#117235;animation:ready 2s ease-in-out infinite}@keyframes ready{50%{box-shadow:0 0 0 5px #70ca8b55}}
+#saved{overflow-x:auto}#saved table{width:100%;border-collapse:collapse}#saved td,#saved th{text-align:left;padding:10px;border-bottom:1px solid var(--edge)}#saved th{background:#eff4f7}
+[hidden]{display:none!important}@media(max-width:880px){.grid{grid-template-columns:1fr}.document{position:static}.preview{max-height:45vh}main{padding:14px 12px 32px}}@media(max-width:580px){fieldset.line{grid-template-columns:repeat(2,minmax(0,1fr))}article,section{padding:14px}#output{flex-wrap:wrap}#output.ready{bottom:2px}nav{display:flex}nav button{flex:1;padding:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.source-number{display:block;width:100%;height:42px;object-fit:contain;background:white;border:1px solid #c5d0d8;border-radius:4px}
+#zoom{display:block;text-align:center}#scanFrame{display:inline-block;position:relative;max-width:100%;line-height:0;vertical-align:middle}#scanFrame .preview{width:auto;height:auto;max-width:100%;margin:0;border:0}#overlay{position:absolute;inset:0;pointer-events:none}.scanBox{position:absolute;box-sizing:border-box;border:1px solid #366b8b88;background:#366b8b09}.scanBox.active{border:2px solid #007565;background:#048a7517}.scanBox.missing{border:2px solid #c12727;background:#fb6b5520}.scanIndex{position:absolute;right:100%;top:0;background:#315773;color:white;font:600 10px/1.2 system-ui;padding:1px 3px}.scanBox.active .scanIndex{background:#00665a}#skipInfo{border-left:4px solid #22795e;background:#e8f6ef;color:#184637;padding:8px 12px;margin:12px 0 0}
+#form.reading>:not(#title):not(#note):not(#sourcePage){display:none}
+.meter{display:flex;align-items:center;gap:10px;flex:1 1 180px;max-width:340px}.meter progress{flex:1;max-width:none;min-width:50px;height:13px}.meter strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+#choose:not([hidden]) #local{animation:localGlow 1.5s ease-in-out infinite}
+@keyframes localGlow{0%,100%{background:#125d32;box-shadow:0 0 0 2px #a5dcb7}50%{background:#208044;box-shadow:0 0 0 5px #6bc58b85}}
+.overLimit td{background:#ffdfad;color:#562d00;font-weight:700}#points{overflow-x:auto;margin-bottom:1rem}
+:root{--ink:#15384b;--accent:#00766b}body{background:linear-gradient(150deg,#e9f3f3,#f4f7fa 60%);color:var(--ink)}main{max-width:1500px;margin:auto}header{background:linear-gradient(105deg,#102d42,#204c60);border-bottom:4px solid #51bdab}
+nav{align-items:stretch;flex-wrap:wrap}nav button{text-align:left}nav small{display:block;font-size:.73rem;font-weight:500;margin-top:3px;opacity:.85}
+section,article{border-radius:16px;box-shadow:0 3px 16px #193b500a}button:focus-visible,select:focus-visible{outline:3px solid #339cbe}
+.adminRow,.fileRow{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.adminRow label,.fileRow label{margin:0}.adminRow button,.fileRow button{margin:0}.adminRow{margin:10px 0}.fileRow{padding:6px 0}.fileRow button{color:#864237}
+#zoneMap{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}#zoneMap .adminRow{margin:0;padding:10px;background:#f0f6f7;border-radius:9px}
+#complete{border-top:5px solid #198475;background:linear-gradient(120deg,#effaf7,#fff 45%)}#complete h2{font-size:1.55rem;margin-bottom:4px}#scanned{margin-top:0;color:#476879}#points table{width:100%;border-collapse:collapse;background:#fff}#points th,#points td{text-align:left;padding:11px;border-bottom:1px solid #dce6ea}#points th{background:#193c4d;color:white;font-size:.85rem}#points td:nth-child(3){font-weight:750;font-variant-numeric:tabular-nums}#points tr.overLimit td{background:#ffdbab}#points tr.overLimit td:first-child{border-left:4px solid #c16a0b}
+#scanFrame{overflow:hidden} @media(hover:hover) and (pointer:fine){#scanFrame:hover .preview,#scanFrame:hover #overlay{transform:scale(2);transform-origin:var(--origin,50% 50%)}}
+@media(max-width:640px){nav{display:grid;grid-template-columns:1fr 1fr}#points th,#points td{padding:7px;font-size:.82rem}}
+
+body{background:#edf4f8}header{background:#0c273e;border:0;padding-block:0;justify-content:flex-start;gap:26px;min-height:60px}header nav{background:none;border:0;margin:0;padding:0;display:flex;align-items:stretch}header nav button,header nav button[aria-pressed=true]{background:none;color:white;border:0;border-bottom:4px solid transparent;border-radius:0;padding:19px 14px 13px}header nav button[aria-pressed=true]{border-color:#f44f50}header .terminal{margin-left:auto}
+#new{border-top:5px solid #ee5152;padding:20px clamp(16px,2.4vw,34px);border-radius:14px}.hero{display:flex;align-items:center;gap:18px;border-bottom:1px solid #c6d3da;padding-bottom:12px}.hero h2{font-size:clamp(24px,2.4vw,36px);margin:0}.hero p{margin:0;color:#4b6374}.hero img{width:74px}.hero .truck{margin-left:auto;width:19%;max-width:265px}
+.setupPair{display:grid;grid-template-columns:1fr 1fr;gap:5%;padding:20px 0;border-bottom:1px solid #cad6db}.setupPair label,.setupPair strong,#new h3,#containerBox summary{font-size:18px;color:#142d41}.setupPair label{margin:0}.setupPair>div{border-left:1px solid #cedae1;padding-left:6%}.switchMode{display:flex;margin:5px 0}.switchMode button{flex:1}.switchMode button[aria-pressed=true]{background:#007b72;color:white}.step{display:inline-grid;place-items:center;width:29px;height:29px;border-radius:50%;background:#66cef2;font-size:17px;margin-right:6px}.yellow{background:#ffdc4a}.mint{background:#36dfc9}
+#containerBox{border:0;border-bottom:1px solid #ccd8dd;border-radius:0;box-shadow:none;padding:14px 0}#containerBox summary{list-style:none}#cnt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 20px}#cnt label{margin:0}#new h3{margin:12px 0}#drop{display:grid;justify-items:center;padding:17px;gap:2px;border:2px dashed #489f98;border-radius:10px;background:#edf9fb}#drop.drag{background:#c6f1eb}#drop strong{font-size:19px}#drop button{background:white;color:#00726b;border-color:#00726b;margin-top:6px}.fileRow{align-items:center;background:#f2f7fa;margin-top:6px;padding:4px 12px;border-radius:6px}.fileRow small{margin-left:auto}.startRow{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ced9df;margin-top:18px;padding-top:12px}#start{font-size:18px;padding:10px 22px}
+.placards{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0}.placard{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #bbcbd3;border-radius:6px;padding:4px 8px;font-size:14px}.placard img{width:34px;height:34px;object-fit:contain}#zoneMap .adminRow{flex-wrap:nowrap}#zoneMap label{min-width:0}
+@media(max-width:800px){header{gap:5px;flex-wrap:wrap}.terminal,.hero .truck{display:none}#cnt{grid-template-columns:repeat(2,minmax(0,1fr))}.setupPair{grid-template-columns:1fr;gap:12px}.setupPair>div{padding:0;border:0}.hero img{width:48px}header nav button{padding:10px 6px}.startRow{gap:8px;flex-wrap:wrap}}
+/* Shared dashboard layout */
+.panelHeading,.jobBanner,.docTools,.jobActions,.recFields,.reviewActions,.skips{display:flex;align-items:center;gap:14px}
+.panelHeading h2,.jobBanner h2,.docTools h2,.recipient h3{margin:0;color:#092c40}
+.panelTruck{width:135px;height:56px;object-fit:contain}
+.panelHeading{justify-content:space-between;margin-bottom:16px}.panelHeading .panelTruck,.finished .panelTruck{width:205px;height:76px}
+#adminPanel,#reviewHead,#complete,#form,.document{background:#fff;box-shadow:0 3px 12px #15334d0a}
+#adminPanel{border-top:5px solid #f36670;padding:clamp(16px,2vw,30px)}.panelHeading h2{font-size:clamp(23px,2.5vw,35px)}
+#adminTools:not([hidden]){display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px}
+#adminTools>section{margin:0;min-width:0;padding:16px;border:1px solid #c6d4de;border-radius:15px}
+#adminTools>section:nth-child(-n+3){grid-column:1/-1}#adminTools>button{justify-self:start}
+#adminTools h2{display:flex;align-items:center;gap:10px;font-size:20px}#adminTools h2:before{content:'✎';display:grid;place-items:center;width:39px;height:39px;border-radius:10px;background:#a4e8f9;color:#0c3146;font-size:22px}
+#adminTools section:nth-child(1) h2:before{content:'⇢'}#adminTools section:nth-child(3) h2:before{content:'⌖';background:#ffe478}#adminTools section:nth-child(5) h2:before{content:'⇩'}
+.localPanel{display:flex;align-items:center;gap:24px}.localPanel h2,.localPanel p,.toggle{margin:0}.localPanel>div{border-left:1px solid #ccd8df;padding-left:22px;flex:1}.toggle{display:inline-flex;align-items:center;gap:8px;position:relative;cursor:pointer}.toggle input{position:absolute;width:1px;height:1px;opacity:0}.toggle span{width:46px;height:26px;background:#677984;border-radius:20px;padding:3px}.toggle span:after{content:'';display:block;background:white;width:20px;height:20px;border-radius:50%}.toggle input:checked+span{background:#007f78}.toggle input:checked+span:after{transform:translateX(20px)}.toggle input:focus-visible+span{outline:3px solid #377fa2;outline-offset:3px}.toggle b:after{content:'Av'}.toggle input:checked~b:after{content:'På'}
+#zoneMap{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}#zoneMap .adminRow{gap:7px;background:#eef5f8}#zoneMap label{flex:1}#zoneMap input{width:100%}#saveZones{margin-left:auto}.importNotice{background:#fff1ca;color:#684313;padding:8px 12px;border-radius:7px;font-size:14px}.adminRow #routeFile{max-width:235px}
+.jobBanner{padding-bottom:12px}.jobBanner h2{font-size:clamp(23px,2vw,32px)}.jobActions{margin-left:auto;align-items:flex-start;flex-wrap:wrap}.jobActions details{margin:0;padding:8px 13px;background:#f5f8fa}.jobActions details[open]{max-width:min(450px,100%)}
+#reviewHead #navigation{margin:0;border-top:1px solid #d6e0e6}.meter{display:flex;align-items:center;gap:10px}.meter progress{width:clamp(125px,20vw,310px);max-width:none}
+.skips:has(#skipInfo:not([hidden])){background:#ebf6f2;border-left:4px solid #08796f;padding:7px 11px;border-radius:7px;margin-top:12px}.skips #skipInfo{background:none;border:none;margin:0;padding:0;flex:1}#skippedList button{margin:5px}.docTools{justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}.docTools>div{display:flex;gap:4px}.docTools button,.docTools select{padding:5px 9px}.paperScroll{overflow:auto;max-height:78vh}.paperScroll #zoom{display:block;margin:auto}.paperScroll #scanFrame{width:100%}.paperScroll #preview{width:100%;height:auto;max-height:none}.magnified #scanFrame:hover .preview,.magnified #scanFrame:hover #overlay{transform:none}
+#form{border:0;box-shadow:none;padding:0;background:transparent}.recipient,#items:not(:empty),#form.reading{background:white;border:1px solid #c6d4dc;border-radius:14px;padding:14px}.recipient h3{margin-bottom:10px}.recFields{align-items:flex-end;flex-wrap:wrap;gap:8px}.recFields label{margin:0;flex:1;min-width:120px}.recFields label input,.recFields label select{width:100%}#move:not([open]){display:none}#form #title{font-size:17px}#form #note,#sourcePage{font-size:13px;margin:4px 0}#proposal{margin-bottom:0;font-size:14px}
+#items .rowCard{--tone:#15648b;--wash:#e5f3fc;--edge:#accee3;margin:8px 0;padding:9px 13px;border:1px solid var(--edge);border-left:5px solid var(--tone);background:var(--wash);box-shadow:none}
+#items .tone1{--tone:#057665;--wash:#e8f7f2;--edge:#a6cec5}#items .tone2{--tone:#6651a0;--wash:#f1edfa;--edge:#c4b5e3}
+.rowCard summary{display:flex;align-items:center;gap:12px;list-style:none}.rowCard summary b{background:var(--tone);color:white;border-radius:6px;padding:3px 9px}.rowCard summary span{font-weight:500;font-size:14px}.rowCard summary:after{content:'⌄';margin-left:auto}.rowCard[open] summary span{display:none}.rowCard[open] summary:after{content:'⌃'}
+#items .rowCard fieldset.line{border:0;box-shadow:none;background:transparent;margin:0;padding:3px 0;min-width:0}.srOnly{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.scanBox.tone0{background:#289adb29}.scanBox.tone1{background:#189b7829}.scanBox.tone2{background:#835acf29}.scanIndex{left:0;right:auto}.reviewActions{justify-content:flex-end;flex-wrap:wrap}#approve{order:2}.reviewActions button{padding:10px 15px}
+#work.finished{background:white;border:1px solid #c8d7df;border-top:5px solid #f0545d;border-radius:16px;padding:clamp(16px,2vw,28px)}
+.finished #reviewHead,.finished #complete,.finished #output{border:0;background:transparent;box-shadow:none;border-radius:0;padding:0}.finished #complete{margin:18px 0}.finished #reviewHead{margin-bottom:0}.finished .jobBanner{flex-wrap:wrap}.finished .jobBanner .panelTruck{margin-left:auto}.finished .jobActions{width:100%;margin:0;padding-top:12px;border-top:1px solid #d6e0e6}
+.finished #jobHeading:before{content:'✓';display:inline-grid;place-items:center;width:44px;height:44px;margin-right:12px;border-radius:50%;background:#008278;color:white}.finished #reviewHead #navigation{border:0;padding-top:0}.finished #prev,.finished #next,.finished #scanned{display:none}.finished #complete h3{font-size:23px;margin:0}.finished #points details{margin-top:10px;background:#f2f6f8}.finished #points details table{background:white}.finished #output{position:static;justify-content:flex-end;border-top:1px solid #d4dee4;padding-top:15px}.finished #output>div{display:none}.finished #output button{animation:none;padding:11px 22px}.finished #output #resetJob{background:white;border-color:#007c71;color:#00695f}.finished #output #export{background:#007a6e;color:white}
+@media(max-width:1050px){#zoneMap{grid-template-columns:repeat(3,minmax(0,1fr))}#adminTools{grid-template-columns:1fr}.jobBanner{flex-wrap:wrap}}
+@media(max-width:760px){#zoneMap{grid-template-columns:repeat(2,minmax(0,1fr))}#adminTools:not([hidden]){grid-template-columns:1fr}.localPanel{flex-wrap:wrap}.localPanel>div{flex-basis:100%;border:0;padding:0}.panelTruck{display:none}.jobActions{margin:0}.panelHeading h2{font-size:22px}.paperScroll{max-height:60vh}.rowCard summary{gap:6px}.finished #output button{flex:1}.recFields{align-items:stretch}.meter progress{width:120px}}
+@media(max-width:460px){#zoneMap{grid-template-columns:1fr}.skips,.docTools{flex-wrap:wrap}}
+#zoneMap .adminRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:4px}#zoneMap button{padding:6px}.deleteDest{color:#982e26}
+
+#saved{border-top:5px solid #ef555c;padding:clamp(16px,2.5vw,34px)}.archiveHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #cfdae1;padding-bottom:12px}.archiveHeader h2{font-size:clamp(23px,2.3vw,34px);margin:0}.archiveHeader p{color:#476071;margin:4px 0}.archiveHeader label{min-width:min(315px,100%);margin:0}#archiveCount{color:#446376;font-size:14px}#archiveList h3{font-size:16px;margin:18px 0 6px}#archiveList article{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,2fr) auto;gap:16px;align-items:start;border-left:4px solid #008477;padding:14px}#archiveList small{display:block;color:#486271}#archiveList details{background:#f3f7fa;box-shadow:none;margin:0;padding:7px 12px}#archiveList a{background:#006e64;color:white;text-decoration:none;border-radius:6px;padding:8px 14px;font-weight:650}.archiveChips{display:flex;flex-wrap:wrap;gap:5px}.archiveChips span{padding:4px 8px;border-radius:5px;border:1px solid #c4d4df;background:white}
+.exportActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+#work #output.ready #resetJob{background:#e6eaee;border-color:#b2bdc6;color:#273d4e;animation:none;box-shadow:none}
+#work #output.ready #export{background:#08784a;color:white;animation:savePulse 1.7s ease-in-out infinite}
+@keyframes savePulse{50%{background:#0b9056;box-shadow:0 0 0 5px #49bc805c}}@media(prefers-reduced-motion:reduce){#work #output.ready #export{animation:none;box-shadow:0 0 0 3px #9bdbb7}}
+@media(max-width:740px){#archiveList article{grid-template-columns:1fr auto}#archiveList details{grid-column:1/-1;grid-row:2}#archiveList a{grid-column:2;grid-row:1}.archiveHeader label{width:100%}}
+#adminMenu,.statsIntro,.statsLive,.ocrTitle,.usageLabel,.statLines>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#adminMenu{border-bottom:1px solid #d8e2e9;margin-bottom:20px;padding-bottom:16px;flex-wrap:wrap}
+.adminTabs{display:flex;align-items:center;background:#edf3f7;border:1px solid #d2dfe7;gap:3px;padding:4px;border-radius:11px}
+.adminTabs button{display:inline-flex;gap:8px;align-items:center;background:none;border-color:transparent;font-size:15px;padding:8px 17px}
+.adminTabs button[aria-pressed=true]{background:#0c354c;color:#fff;box-shadow:0 2px 5px #092c4017}
+.adminTabs svg{width:18px;fill:currentColor}
+#statsPanel{--c1:#137d77;--c2:#e79835;--c3:#8064b6;--c4:#3392bc;font-variant-numeric:tabular-nums}
+.statsIntro{flex-wrap:wrap;margin-bottom:18px}.statsIntro h2{font-size:24px;margin:0}.statsIntro p{margin:2px 0 0}
+.statsIntro p,.statsFoot,#statsPanel small,.metric>span{color:#50697c;font-size:14px;line-height:1.5}
+.statsLive{flex-wrap:wrap;color:#236a5c;font-size:14px}
+#statsTime:before,#ocrStatus:before,.statLines.files dt:before{content:"";display:inline-block;vertical-align:middle;width:8px;height:8px;background:#1ca48b;margin-right:8px;border-radius:50%}
+#statsTime.failed{color:#992b21}#statsTime.failed:before{background:#c94e39}
+.metricGrid,.statsDetails{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:16px}
+#statsPanel article{padding:20px 22px;min-width:0;margin:0;border:1px solid #d2dfe7;box-shadow:0 3px 9px #15334d09}
+#statsPanel h3{display:flex;align-items:center;gap:10px;margin:0;font-size:18px;color:#10344c;letter-spacing:-.35px}
+.metric{background:linear-gradient(145deg,#fff 65%,var(--wash))}.cpu{--shade:#166b98;--wash:#e4f6ff}.ram{--shade:#027b6a;--wash:#e0f7ef}.disk{--shade:#6e54a7;--wash:#f1edff}
+.metric svg{padding:7px;width:37px;height:37px;color:var(--shade);background:var(--wash);border-radius:10px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.metric strong{display:block;font-size:clamp(27px,2.6vw,37px);line-height:1.18;letter-spacing:-1px;margin:15px 0 2px;color:#0b2d45}
+.usageLabel{font-size:14px;margin-top:21px}.bar,.distribution{border-radius:8px;overflow:hidden;height:8px;background:#e1e9ef;margin:8px 0}
+.bar i,.distribution i{display:block;width:0%;height:100%;background:var(--shade);transition:width .4s}.bar i.hot{background:#de8427}
+.statsDetails{grid-template-columns:1fr 1fr}.distribution{display:flex;height:12px;margin:19px 0 9px}
+.statLines{margin:10px 0 14px;font-size:15px}.statLines>div{padding:9px 0;border-bottom:1px solid #e3eaf0}.statLines dd{margin:0;text-align:right;font-weight:650;white-space:nowrap}
+.distribution i:first-child,.statLines.files>div:first-child dt:before{background:var(--c1)}
+.distribution i:nth-child(2),.statLines.files>div:nth-child(2) dt:before{background:var(--c2)}
+.distribution i:nth-child(3),.statLines.files>div:nth-child(3) dt:before{background:var(--c3)}
+.distribution i:nth-child(4),.statLines.files>div:nth-child(4) dt:before{background:var(--c4)}
+.ocrTitle{flex-wrap:wrap}#ocrStatus{background:#e1f7f0;color:#076755;border-radius:16px;font-weight:650;font-size:13px;padding:4px 12px}#ocrStatus.working{color:#0e5887;background:#e3f3ff}#ocrStatus.working:before{background:#1678b3}
+.statsDetails small{display:block;margin-top:8px}.statsFoot{margin:4px 0 0}
+@media(max-width:940px){.statsDetails{grid-template-columns:1fr}#statsPanel article{padding:16px}.metricGrid{gap:9px}}
+@media(max-width:760px){.metricGrid{grid-template-columns:1fr}.adminTabs button{padding:7px 10px;font-size:14px}.statsLive{font-size:13px}.statLines{font-size:14px}.statsIntro,.statsLive{gap:8px}.metric strong{margin:9px 0 0}.usageLabel{margin-top:12px}}
+#adminTools .workerPanel{display:grid;grid-template-columns:minmax(240px,1fr) auto;align-items:center;gap:16px}
+#adminTools .workerPanel h2{margin:0 0 6px}
+#adminTools .workerPanel h2:before{content:'⚡︎';background:#ccf4e9;color:#06685a}
+.workerPanel p{margin:0;color:#496579;font-size:14px}
+.workerControl{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:center}
+#workerChoice{display:grid;grid-template-columns:repeat(10, minmax(34px,1fr));gap:4px;padding:4px;background:#ecf3f6;border:1px solid #d6e3ea;border-radius:10px;min-width:0;margin:0}
+#workerChoice label{position:relative;display:block;margin:0;cursor:pointer}
+#workerChoice span{display:grid;place-items:center;height:34px;min-width:34px;border-radius:6px;font-weight:650;font-size:15px}
+#workerChoice input:not(:checked)+span:hover{background:#dbe9ef}
+#workerChoice input:checked+span{color:#fff;background:#00796d;box-shadow:0 2px 4px #0d383420}
+#workerChoice input:focus-visible+span{outline:3px solid #3884be;outline-offset:1px}
+#workerState{grid-column:1/-1;color:#076756;font-weight:550}
+@media(max-width:1080px){#adminTools .workerPanel{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:705px){.workerControl{grid-template-columns:minmax(0,1fr)}#workerChoice{grid-template-columns:repeat(5,minmax(0,1fr))}#workerChoice span{min-width:0}}
+</style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
+<div id="notice" role="alert"></div>
+
+<section id="saved" hidden><div class="archiveHeader"><div><h2>Lagrede lastekort</h2><p>Last ned ferdige lastekort fra de siste 30 dagene.</p></div><label>Søk i arkivet<input type="search" id="archiveSearch" placeholder="Avsender, dato, destinasjon eller nummer"></label></div><p id="archiveCount" role="status"></p><div id="archiveList"></div></section>
+<section id="adminPanel" hidden><div class="panelHeading"><h2><span aria-hidden="true">⚙</span> Administrasjon</h2><img class="panelTruck" src="/bilder/transport.webp" alt=""></div>
+<form id="login"><label>Brukernavn<input id="user" value="admin" autocomplete="username" required></label><label>Passord<input id="pass" type="password" autocomplete="current-password" required></label><button class="primary">Logg inn</button></form>
+<div id="adminMenu" hidden>
+ <div class="adminTabs" role="group" aria-label="Velg administrasjonsside">
+  <button id="settingsTab" aria-pressed="true" aria-controls="adminTools">Innstillinger</button>
+  <button id="statsTab" aria-pressed="false" aria-controls="statsPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z"/></svg>Statistikk</button>
+ </div>
+ <button id="logout">Logg ut</button>
+</div>
+<div id="statsPanel" hidden>
+ <div class="statsIntro"><div><h2>Ressursbruk</h2><p>Appen og OCR-prosessene på denne serveren.</p></div>
+ <div class="statsLive"><span id="statsTime" role="status">Henter målinger …</span><button id="refreshStats">Oppdater nå</button></div></div>
+ <p id="statsSetup" class="importNotice" hidden>For å vise CPU og RAM, kjør <code>python -m pip install -r requirements.txt</code> i appens Python-miljø og start appen på nytt. Lagring og skannestatus er tilgjengelig.</p>
+ <div class="metricGrid">
+  <article class="metric cpu">
+   <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>Prosessor</h3>
+   <strong id="appCpu">–</strong><span>av serverens CPU-kapasitet</span>
+   <div class="usageLabel">Server totalt <b id="cpuPercent">–</b></div>
+   <div class="bar"><i id="cpuBar"></i></div><small id="cpuNote">–</small>
+  </article>
+  <article class="metric ram">
+   <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="11" rx="2"/><path d="M6 10v3m4-3v3m4-3v3m4-3v3M6 17v3m4-3v3m4-3v3m4-3v3"/></svg>Minne (RAM)</h3>
+   <strong id="appRam">–</strong><span>i bruk av Lastekort</span>
+   <div class="usageLabel">Server totalt <b id="ramPercent">–</b></div>
+   <div class="bar"><i id="ramBar"></i></div><small id="ramNote">–</small>
+  </article>
+  <article class="metric disk">
+   <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14l3-9h14l3 9M5 12h14a3 3 0 0 1 3 3v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a3 3 0 0 1 3-3zM6 15.5h.5m3 0h.5"/></svg>Lagring</h3>
+   <strong id="appStorage">–</strong><span>program, data og vedlegg</span>
+   <div class="usageLabel">Disk med arkivet <b id="diskPercent">–</b></div>
+   <div class="bar"><i id="diskBar"></i></div><small id="diskNote">–</small>
+  </article>
+ </div>
+ <div class="statsDetails">
+  <article><h3>Lagring i Lastekort</h3>
+   <div class="distribution" aria-hidden="true"><i id="segArchive"></i><i id="segTemp"></i><i id="segSettings"></i><i id="segProgram"></i></div>
+   <dl class="statLines files">
+    <div><dt>Lagrede lastekort · 30 dager</dt><dd id="statArchive">–</dd></div>
+    <div><dt>Midlertidige vedlegg og jobbdata</dt><dd id="statTemp">–</dd></div>
+    <div><dt>Postnummer og innstillinger</dt><dd id="statSettings">–</dd></div>
+    <div><dt>Program og OCR-filer</dt><dd id="statProgram">–</dd></div>
+   </dl>
+   <small id="tempVolume" hidden></small><small>Filstørrelser uten Python-miljøet. Arkivdatabasen kan gjenbruke ledig plass etter sletting.</small>
+  </article>
+  <article><div class="ocrTitle"><h3>Skanning og opprydding</h3><span id="ocrStatus">–</span></div>
+   <dl class="statLines">
+    <div><dt>Åpne jobber</dt><dd id="openJobs">–</dd></div>
+    <div><dt>Sider i kø eller under lesing</dt><dd id="runningPages">–</dd></div>
+    <div><dt>Forhåndsleste sider i minnet</dt><dd id="waitingPages">–</dd></div>
+    <div><dt>Maks. samtidige OCR-prosesser</dt><dd id="workerLimit">–</dd></div>
+    <div><dt>Appens oppetid</dt><dd id="upTime">–</dd></div>
+   </dl>
+   <small>OCR-prosessene avsluttes når skanningen er ferdig og ingen andre trenger dem. PDF-kopiene slettes når jobben avsluttes eller etter to timer uten kontakt.</small>
+  </article>
+ </div>
+ <p class="statsFoot">Oppdateres hvert 5. sekund mens fanen er synlig. RAM er summen av prosessenes arbeidssett. Delt minne kan telles flere ganger.</p>
+</div>
+<div id="adminTools" hidden><section class="localPanel"><h2>Hopp over lokalgods</h2><label class="toggle"><input id="skipLocal" type="checkbox" role="switch" aria-label="Hopp over lokalgods"><span></span><b></b></label><div><p>I automatisk modus utelates norske ADR-sider med mottakerpostnummer i lokalgodslisten når de mangler destinasjon og ingen avstemming kreves. Andre ukjente postnumre må du ta stilling til.</p><small id="settingState" role="status"></small></div></section><section class="workerPanel">
+ <div><h2 id="workerHeading">OCR-prosesser</h2><p id="workerHelp">Velg hvor mange sider serveren kan lese samtidig på tvers av alle jobber. Flere prosesser kan gi raskere skanning og bruker mer CPU og minne.</p></div>
+ <div class="workerControl"><fieldset id="workerChoice" aria-labelledby="workerHeading" aria-describedby="workerHelp"><label><input id="ocrWorker1" class="srOnly" type="radio" name="workers" value="1"><span>1</span></label><label><input id="ocrWorker2" class="srOnly" type="radio" name="workers" value="2"><span>2</span></label><label><input id="ocrWorker3" class="srOnly" type="radio" name="workers" value="3"><span>3</span></label><label><input id="ocrWorker4" class="srOnly" type="radio" name="workers" value="4"><span>4</span></label><label><input id="ocrWorker5" class="srOnly" type="radio" name="workers" value="5"><span>5</span></label><label><input id="ocrWorker6" class="srOnly" type="radio" name="workers" value="6"><span>6</span></label><label><input id="ocrWorker7" class="srOnly" type="radio" name="workers" value="7"><span>7</span></label><label><input id="ocrWorker8" class="srOnly" type="radio" name="workers" value="8"><span>8</span></label><label><input id="ocrWorker9" class="srOnly" type="radio" name="workers" value="9"><span>9</span></label><label><input id="ocrWorker10" class="srOnly" type="radio" name="workers" value="10"><span>10</span></label></fieldset>
+ <button id="saveWorkers" class="primary" disabled>Lagre antall</button>
+ <small id="workerState" role="status"></small></div>
+</section>
+<section><h2>Destinasjoner og lastesoner</h2><div id="zoneMap"></div><div class="adminRow"><label>Ny destinasjon<input id="newDest" maxlength="31"></label><label>Lastesoner<input id="newZones" placeholder="30, 31"></label><button id="createDest">＋ Ny destinasjon</button><button id="saveZones" class="primary">Lagre endringer</button></div><p id="zoneMsg" role="status"></p></section><section><h2>Endre ett postnummer</h2><div class="adminRow"><label>Postnummer<input id="editPost" maxlength="4" inputmode="numeric"></label><label>Lastesone<select id="editZone"></select></label><button id="savePost">Lagre postnummer</button></div><p id="postInfo"></p></section>
+<section><h2>Importer postnummerliste</h2><p>Last ned malen med gjeldende liste. Rediger første ark og behold alle postnumre som fortsatt gjelder. </p><div class="adminRow"><button id="template">Last ned importmal (.xlsx)</button><label>Oppdatert Excel-fil<input type="file" accept=".xlsx" id="routeFile"></label><button id="import">Erstatt liste</button></div><p class="importNotice">⚠ Importen erstatter hele listen.</p><p id="routeMsg" role="status"></p></section></div></section>
+<div id="registration"><section id="new"><div class="hero"><img src="/bilder/adr.webp" alt=""><div><h2>Lastekort for farlig gods</h2><p>Opprett, fyll ut og behandle lastekort fra transportdokumentene.</p></div><img class="truck" src="/bilder/transport.webp" alt=""></div>
+<div class="setupPair"><label for="sender"><strong><b class="step">1</b> Sendt av</strong><input id="sender" placeholder="Skriv navn" autocomplete="off" required></label><div><strong>Behandlingsmodus</strong><div class="switchMode"><button id="autoTab" aria-pressed="true">Automatisk</button><button id="manualTab" aria-pressed="false">Manuell</button></div><small id="modeInfo">Stopper ved avvik.</small></div></div>
+<details open id="containerBox"><summary><b class="step yellow">2</b> Container- eller trallenummer per destinasjon</summary><div id="cnt"></div></details>
+<p id="preflight" class="small" role="status"></p><h3><b class="step mint">3</b> Vedlegg</h3><div id="drop"><strong>Dra PDF-filer hit</strong><span>eller velg filer fra datamaskinen</span><input type="file" accept=".pdf" multiple hidden id="filePicker"><button id="moreFiles">Velg filer</button></div><div id="uploads"></div><div class="startRow"><small id="engine"></small><button id="start" class="primary" disabled>Start behandling →</button></div></section>
+<div id="work" hidden><section id="reviewHead"><div class="jobBanner"><h2 id="jobHeading">Kontroller lastekort</h2><img class="panelTruck" src="/bilder/transport.webp" alt=""><div class="jobActions"><button id="toggleSetup">Vis registrering</button><details><summary id="attachmentSummary">Vedlegg</summary><ol id="attachmentList"></ol><label>Flere PDF-er til denne jobben<input id="appendInput" type="file" multiple accept=".pdf"></label><button id="append">Legg til i lastekortet</button></details></div></div>
+
+<button id="backSummary" hidden>Tilbake til ferdigoversikten</button><div id="navigation"><button id="prev">Forrige</button><select aria-label="Velg side" id="nav"></select><button id="next">Neste</button><button id="checkPage" hidden>Vis valgt side</button><span id="status" role="status"></span><b id="overCount"></b><span class="meter"><progress id="progress" aria-label="Behandlede sider"></progress><strong id="percent">0 %</strong></span></div><div class="skips"><p id="skipInfo" role="status" aria-live="polite" hidden></p><button id="skipPages" hidden>Vis sider</button></div><div id="skippedList" hidden></div></section>
+<section id="complete" hidden><p id="scanned"></p><h3>Poeng og merking per destinasjon</h3><p class="small">Plukkliste fra lastekortets varebetegnelser og faresedler. Antall gjelder én container ved merking. Avstem mot transportdokumentet.</p><div id="points" role="status"></div></section><div class="grid" id="reader"><article class="document"><div class="docTools"><h2>Originalside</h2><div><button aria-label="Zoom ut" id="zoomOut">−</button><select id="scale" aria-label="Forstørrelse"><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="3">300 %</option></select><button id="zoomIn" aria-label="Zoom inn">＋</button></div></div><div class="paperScroll" id="paperScroll"><a id="zoom" target="_blank" rel="noopener"><span id="scanFrame"><img id="preview" class="preview" alt="Skannet PDF-side"><span id="overlay" aria-hidden="true"></span></span></a></div><small>Hold pekeren over bildet for å zoome. Klikk for full størrelse.</small></article>
+<article id="form"><h2 id="title"></h2><p id="sourcePage" class="small"></p><p id="note" class="small"></p><div class="recipient"><h3>Mottaker og plassering</h3><div class="recFields"><label>Mottakerens postnummer<input id="post" autocomplete="postal-code"></label><label>Mottakerland<input id="land" placeholder="F.eks. NORWAY"></label><label>Plassering<select id="dest"></select></label><label id="unitLabel" hidden><span id="unitName"></span><input id="pageUnit" autocomplete="off" placeholder="Skriv nummer"></label><button id="moveToggle">Flytt sider</button></div><div id="warn"></div><div id="choose"><button id="local">Ja, lokalt gods</button> <button id="nonlocal">Nei, velg ark</button></div><p id="proposal"></p><details id="move"><summary>Flytt hele siden eller flere sider</summary>
+<label>Flytt til ark<select id="moveTo"></select></label>
+<label>Gjelder<select id="scope"><option value="page">Bare denne siden</option><option value="post">Alle sider med dette postnummeret fra samme ark</option><option value="sheet">Alle sider fra dette arket</option></select></label>
+<button id="moveBtn">Flytt varelinjene</button><div id="moveMsg" class="small" role="status"></div></details></div>
+<label id="reviewBox" hidden><span><input id="review" type="checkbox"> Alle varelinjer er avstemt mot originalen</span></label><p id="problem" role="status"></p><div id="items"></div><button id="add">Legg til varelinje</button><p class="reviewActions"><button id="approve" class="primary">Godkjenn side og gå videre</button> <button id="exclude">Utelat denne siden</button></p></article></div>
+<section id="output"><div><h2>Eksport</h2><span id="summary"></span></div> <span class="exportActions"><button id="resetJob" hidden>Nullstill og start på nytt</button><button id="export" class="primary">Lagre og last ned Excel</button></span></section></div></div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), el=t=>document.createElement(t);
+let config,job,pages=[],index=0,manual=false,busy=false,rules=[];
+const option=(sel,value,label)=>sel.add(new Option(label,value));
+async function api(url,options){const r=await fetch(url,options);if(!r.ok){let e=await r.json().catch(()=>({}));throw Error(e.detail||'Kunne ikke fullføre forespørselen.')}return r}
+function notice(msg=''){ $('notice').textContent=msg }
+function action(id,fn){$(id).onclick=async()=>{notice();try{await fn()}catch(e){notice(e.message)}}}
+function containerValues(){
+ return Object.fromEntries(Array.from($('cnt').querySelectorAll('input'),f=>[f.dataset.sheet,f.value.trim()]))
+}
+function updateStart(){
+ const named=!!$('sender').value.trim();
+ for(const f of $('cnt').querySelectorAll('input'))f.disabled=!named;
+ const numbered=Object.values(containerValues()).some(Boolean);
+ $('start').disabled=busy||!named||!numbered;
+ $('preflight').textContent=!named?'Skriv avsender for å fylle inn container.':!numbered?'Fyll inn containernummer for minst én destinasjon.':'';
+}
+$('sender').oninput=updateStart;
+$('sender').onchange=()=>{if(pages[index])refresh()};
+async function setup(){config=await(await api('/oppsett')).json();
+ $('terminal').textContent=config.terminal;document.title='Lastekort · '+config.terminal;
+ syncUnits();
+ updateStart();$('engine').textContent=config.ocr?'Innebygd OCR leser skannede PDF-er lokalt.':'OCR-språkfilen mangler. Kopier resources-mappen fra ZIP-filen.'}
+function syncUnits(){
+ for(const f of $('cnt').querySelectorAll('input'))if(!config.ark.includes(f.dataset.sheet))f.parentElement.remove();
+  for(const sheet of config.ark){
+   if(Array.from($('cnt').querySelectorAll('input')).some(f=>f.dataset.sheet===sheet))continue;
+   const l=el('label'),f=el('input');l.textContent=config.aliases[sheet]||sheet;f.dataset.sheet=sheet;
+   f.onchange=()=>{if(pages[index])refresh()};f.oninput=()=>containerChanged(f);l.append(f);$('cnt').append(l)
+  }
+}
+function destination(p){if(['fraktbrev','tolldeklarasjon'].includes(p.kind)&&!p.post.trim()&&!p.land.trim())return 'Uten varelinjer';const land=p.land.trim().toUpperCase();if(!land)return /^\d{4}$/.test(p.post.trim())?config.ruter[p.post.trim()]||'':'';if(!['NORWAY','NORGE','NO','N'].includes(land))return config.ark.includes(config.exportSheet)?config.exportSheet:'';return config.ruter[p.post.trim()]||''}
+function routed(p){
+ let sheet=destination(p),changed=false;
+ for(const rule of rules)if(matchesMove(p,sheet,rule)){sheet=rule.to;changed=true}
+ return {sheet,changed}
+}
+function matchesMove(p,sheet,rule){
+ return sheet===rule.from && (rule.scope==='sheet'||(p.post.trim()===rule.post&&domestic(p.land)===rule.domestic))
+}
+function domestic(v){return ['NORWAY','NORGE','NO','N'].includes(v.trim().toUpperCase())}
+function moveRows(p,to){p.autoSkipped=false;p.dest=to;p.edited=true;p.excluded=false;p.approved=false;for(const r of p.rows)r.slot=''}
+function omitted(p){return ['Lokalt','Uten varelinjer'].includes(p.dest)}
+function shouldSkipLocal(p){
+ return !manual && jobSkipLocal && p.kind==='ADR' && !p.review && !p.dest &&
+        domestic(p.land) && /^\d{4}$/.test(p.post) && localPosts.has(p.post) && !Object.hasOwn(config.ruter,p.post)
+}
+function skipWaybill(p){
+ return p.kind==='fraktbrev' && !p.review && Array.isArray(p.rows) && p.rows.length===0
+}
+function done(p){return !!(p?.approved||p?.excluded)}
+function showSkips(){
+ const numbers=pages.flatMap((p,i)=>p?.autoSkipped&&p.excluded?[i+1]:[]);
+ const groups=[];
+ for(const n of numbers){const last=groups[groups.length-1];if(last&&last[1]+1===n)last[1]=n;else groups.push([n,n])}
+ const list=groups.map(([a,b])=>a===b?a:a+'–'+b).join(', ');
+ $('skipInfo').hidden=!numbers.length;
+ const local=pages.flatMap((p,i)=>p?.approved&&p.dest==='Lokalt'?[i+1]:[]);
+ $('skipInfo').hidden=!numbers.length&&!local.length;
+ let message=numbers.length?'Automatisk hoppet over: '+numbers.length+' fraktbrev · Side '+list:'';
+ if(local.length)message+=(message?' · ':'')+'Lokalgods utelatt på side '+local.join(', ');
+ if($('skipInfo').textContent!==message)$('skipInfo').textContent=message
+}
+let jobSkipLocal=true,localPosts=new Set();
+let inspecting=false, summaryRevision=0;
+function setSetup(visible){
+ $('new').hidden=!visible;
+ $('toggleSetup').textContent=visible?'Skjul registrering':'Vis registrering';
+}
+action('toggleSetup',()=>{setSetup($('new').hidden);if(!$('new').hidden)$('sender').scrollIntoView()});
+action('backSummary',()=>{inspecting=false;refresh()});
+action('newTab',()=>tab(manual?'manual':'auto'));
+function releaseJob(id){
+ if(!id)return;
+ const url='/jobb/'+id+'/avslutt';
+ try{if(navigator.sendBeacon?.(url))return}catch{}
+ fetch(url,{method:'POST',keepalive:true}).catch(()=>{})
+}
+function forgetJob(){
+ releaseJob(job?.id);
+ job=null;pages=[];rules=[];index=0;inspecting=false;++summaryRevision;selectedFiles=[];
+ $('preview').removeAttribute('src');$('zoom').removeAttribute('href');
+ for(const id of ['items','overlay','points','attachmentList','skippedList','nav'])$(id).replaceChildren();
+ $('appendInput').value='';$('filePicker').value='';$('work').hidden=true;
+ renderFiles();setSetup(true)
+}
+let lastContact=Date.now();
+function keepActive(){
+ if(!job||document.hidden||Date.now()-lastContact<300000)return;
+ lastContact=Date.now();const id=job.id;
+ fetch('/jobb/'+id+'/aktiv',{method:'POST'}).then(r=>{
+  if(job?.id===id&&r.status===404)notice('Jobben er utløpt. Start et nytt lastekort eller hent lagret Excel fra arkivet.')
+ }).catch(()=>{})
+}
+for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,keepActive,{passive:true});
+window.addEventListener('pagehide',event=>{stopStats();if(!event.persisted)releaseJob(job?.id)});
+window.addEventListener('pageshow',()=>{if(statsVisible())pollStats()});
+action('resetJob',async()=>{
+ if(busy||!confirm('Nullstille registreringen og starte et tomt lastekort?'))return;
+ forgetJob();$('sender').value='';$('cnt').replaceChildren();await setup();await tab('auto');$('sender').focus()
+});
+action('skipPages',()=>{
+ const list=$('skippedList');list.hidden=!list.hidden;list.replaceChildren();
+ pages.forEach((p,i)=>{if(!(p?.excluded||p?.approved&&omitted(p)))return;
+ const btn=el('button');btn.textContent='Side '+(i+1)+' · '+(p.autoSkipped?'Fraktbrev':p.dest==='Lokalt'?'Lokalgods':'Utelatt');
+ btn.onclick=()=>openPage(i).catch(e=>notice(e.message));list.append(btn)})
+});
+action('moveToggle',()=>{$('move').open=!$('move').open;if($('move').open)$('moveTo').focus()});
+function applyZoom(step=0){
+ const select=$('scale');select.selectedIndex=Math.max(0,Math.min(select.options.length-1,select.selectedIndex+step));
+ $('zoom').style.width=(100*Number(select.value))+'%';$('paperScroll').classList.toggle('magnified',select.selectedIndex>0);
+ $('zoomOut').disabled=select.selectedIndex===0;$('zoomIn').disabled=select.selectedIndex===select.options.length-1;
+}
+$('scale').onchange=()=>applyZoom();action('zoomOut',()=>applyZoom(-1));action('zoomIn',()=>applyZoom(1));
+action('checkPage',()=>openPage(Number($('nav').value)));
+function exportData(){
+ return {sender:$('sender').value,containers:containerValues(),pages:pages.map(p=>({
+   n:p.n,dest:p.dest,excluded:p.excluded,approved:p.approved,review:p.review,reviewed:p.reviewed,
+   post:p.post,land:p.land,rows:p.rows.map(({qty,pack,un,pg,pgAbsent,tunnel,kg,slot})=>({qty,pack,un,pg,pgAbsent,tunnel,kg,slot}))
+  }))};
+}
+function updateCompletion(ready){
+ const revision=++summaryRevision;
+ const finished=ready&&!inspecting;
+ $('work').classList.toggle('finished',finished);
+ $('jobHeading').textContent=finished?'Alle sider er skannet':'Kontroller lastekort';
+ $('overCount').textContent='';$('overCount').hidden=!finished;
+ $('skipPages').hidden=!finished||$('skipInfo').hidden;
+ if(!finished)$('skippedList').hidden=true;
+ $('complete').hidden=!ready||inspecting;
+ $('reader').hidden=ready&&!inspecting;
+ $('backSummary').hidden=!ready||!inspecting;$('resetJob').hidden=!ready;$('checkPage').hidden=!ready||inspecting;
+ if($('complete').hidden)return;
+ $('scanned').textContent=pages.length+' av '+pages.length+' sider behandlet · '+pages.filter(p=>p.excluded||omitted(p)).length+' utelatt';
+ $('points').textContent='Henter poeng …';
+ async function load(){
+  const payload=exportData();
+  const rows=await(await api('/jobb/'+job.id+'/poeng',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
+  if(revision!==summaryRevision)return;
+  const table=el('table'),head=table.createTHead().insertRow();
+  for(const title of ['Destinasjon','Container/tralle nr.','Poeng i lastekortet','Merking']){const th=el('th');th.textContent=title;head.append(th)}
+  const emptyTable=table.cloneNode(true);let zeros=0;
+  $('overCount').textContent=rows.filter(r=>r.over).length+' over 1 000 poeng';
+  for(const item of [...rows].sort((a,b)=>Number(b.points)-Number(a.points))){
+   const isEmpty=Number(item.points)===0&&!item.marks.length&&!item.missing.length;if(isEmpty)zeros++;
+   const row=(isEmpty?emptyTable:table).insertRow();if(item.over)row.className='overLimit';
+   for(const value of [item.sheet,item.number,new Intl.NumberFormat('nb-NO',{maximumFractionDigits:12}).format(Number(item.points))])row.insertCell().textContent=value;
+   const cell=row.insertCell();
+   if(item.over){const text=el('strong');text.textContent='Over 1 000 poeng · Containermerking';cell.append(text)}
+   const list=el('div');list.className='placards';cell.append(list);
+   for(const mark of item.marks){
+    const badge=el('span'),caption=el('span');badge.className='placard';
+    if(['3','8','4.1','4.2','4.3','5.1','5.2','6.1','6.2','9','Miljøfarlig'].includes(mark)){
+      const icon=el('img');icon.alt='';icon.src='/bilder/'+(mark==='Miljøfarlig'?'miljo':mark)+'.webp';badge.append(icon)
+    }
+    caption.textContent='4 × '+(mark==='Miljøfarlig'?'miljømerke (fisk)':'fareseddel '+mark);badge.append(caption);list.append(badge)
+   }
+   if(item.marks.some(m=>['1','2','7'].includes(m))){const msg=el('small');msg.textContent='Avklar riktig fareseddelvariant mot transportdokumentet.';cell.append(msg)}
+   if(item.missing.length){const msg=el('strong');msg.textContent='Mangler oppslag: '+item.missing.join(', ')+'. Kontroller transportdokumentet.';cell.append(msg)}
+
+  }
+  $('points').replaceChildren();if(rows.length>zeros)$('points').append(table);
+  if(zeros){const details=el('details'),title=el('summary');title.textContent='Vis '+zeros+(zeros===1?' destinasjon':' destinasjoner')+' uten poeng';details.append(title,emptyTable);$('points').append(details)}
+ }
+ load().catch(e=>{if(revision===summaryRevision)$('points').textContent=e.message});
+}
+function refresh(){showSkips();const n=pages.filter(done).length;$('status').textContent=n+' av '+pages.length+' sider behandlet · '+pages.filter(p=>p?.excluded||p?.approved&&omitted(p)).length+' utelatt';$('summary').textContent=$('status').textContent+'.';Array.from($('nav').options).forEach((o,i)=>o.text='Side '+(i+1)+(pages[i]?.autoSkipped&&pages[i]?.excluded?' – fraktbrev, automatisk utelatt':pages[i]?.approved&&pages[i]?.dest==='Lokalt'?' – lokalgods, utelatt':pages[i]?.excluded?' – utelatt':pages[i]?.approved?' ✓':''));const ready=n>0&&n===pages.length;updateCompletion(ready);
+ $('progress').max=pages.length||1;$('progress').value=n;
+ const pct=pages.length?Math.floor(100*n/pages.length):0;
+ $('percent').textContent=pct+' %';$('progress').setAttribute('aria-valuetext',n+' av '+pages.length+' sider, '+pct+' prosent');
+ $('export').disabled=!ready;$('output').classList.toggle('ready',ready);
+ $('summary').textContent=ready?'Alle sider er behandlet.':$('status').textContent}
+function dirty(){pages[index].autoSkipped=false;pages[index].edited=true;pages[index].approved=false;pages[index].excluded=false;refresh();mark()}
+function hints(){const p=pages[index];$('proposal').textContent='Foreslått ark: '+(routed(p).sheet||'Velg manuelt');const unknown=/^\d{4}$/.test(p.post.trim())&&['NORWAY','NORGE','NO','N'].includes(p.land.trim().toUpperCase())&&!config.ruter[p.post.trim()];$('warn').textContent=unknown?'Postnummer '+(p.post||'(mangler)')+' har ingen destinasjon. Er dette lokalt gods, eller vil du velge ark?':'';$('choose').hidden=!unknown||!!p.dest}
+function controls(disabled){for(const id of ['prev','next','nav','start','append','moreFiles','import','autoTab','manualTab','savedTab'])$(id).disabled=disabled;$('form').inert=disabled;updateStart()}
+async function openPage(i,advance=false){
+ if(i<0||i>=pages.length||busy)return;inspecting=!advance;busy=true;controls(true);$('reader').hidden=false;$('complete').hidden=true;
+ try{while(true){index=i;$('work').classList.remove('finished');$('jobHeading').textContent='Kontroller lastekort';$('overCount').hidden=true;$('skippedList').hidden=true;$('skipPages').hidden=true;$('scale').selectedIndex=0;applyZoom();$('form').classList.add('reading');selectedRow=-1;$('overlay').replaceChildren();$('sourcePage').textContent=sourceLabel(i);$('nav').value=i;$('title').textContent='Side '+(i+1)+' av '+pages.length;$('note').textContent='Laster sidebildet …';
+ const preview=$('preview');preview.style.visibility='hidden';
+ preview.src=$('zoom').href='/jobb/'+job.id+'/'+(i+1)+'/bilde';
+ try{await preview.decode()}catch{throw Error('Kunne ikke vise side '+(i+1)+'. Velg siden på nytt for å prøve igjen.')}
+ preview.style.visibility='visible';$('note').textContent='Leser siden …';
+ if(!pages[i]){const p=await(await api('/jobb/'+job.id+'/'+(i+1)+'/les')).json();p.n=i+1;p.approved=false;
+ const related=p.reference&&pages.find(other=>other?.reference===p.reference);
+ if(related){p.review=true;p.note='Samme sendingsreferanse '+p.reference+' på side '+related.n+'. Kontroller om dette er en fortsettelse eller en kopi før godkjenning.'}
+ const route=routed(p);p.dest=route.sheet;
+ if(shouldSkipLocal(p)){
+   p.dest='Lokalt';p.approved=true;
+ }
+ if(!manual && skipWaybill(p)){
+   p.excluded=true;p.autoSkipped=true;p.dest='Uten varelinjer'
+ }
+ pages[i]=p}
+ const current=pages[i];
+ if(!manual&&advance&&!current.edited&&!done(current)&&!omitted(current)&&!issues(current).length)current.approved=true;
+ render();
+ if(manual||!advance||!done(current))break;
+ const pending=pages.findIndex(p=>!done(p));if(pending<0)break;
+ // Give the browser a paint and a readable interval before swapping the original.
+ await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,800)));i=pending;
+ }}
+ finally{busy=false;controls(false);$('prev').disabled=i===0;$('next').disabled=i===pages.length-1;lockNavigation()}
+}
+function render(){$('form').classList.remove('reading');const p=pages[index];$('sourcePage').textContent=sourceLabel(index);$('moveMsg').textContent='';$('moveTo').value='';$('note').textContent=p.note;$('post').value=p.post;$('land').value=p.land;$('dest').value=p.dest;$('proposal').textContent='Foreslått ark: '+(routed(p).sheet||'Velg manuelt');hints();drawLines();refresh();mark()}
+let selectedRow=-1;
+function showBoxes(){
+ const layer=$('overlay'),p=pages[index];layer.replaceChildren();
+ if(!p||p.excluded||omitted(p))return;
+ function box(bounds,style){
+   const [x,y,right,bottom]=bounds,b=el('span');b.className='scanBox '+style;
+   Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:(right-x)*100+'%',height:(bottom-y)*100+'%'});layer.append(b);return b
+ }
+ p.rows.forEach((r,i)=>{
+   if(!r.sourceBox)return;
+   const b=box(r.sourceBox,'tone'+(i%3)+(i===selectedRow?' active':''));const tag=el('span');
+   tag.className='scanIndex';tag.textContent=i+1;b.append(tag);
+   if(r.numberBand)for(const [key,x,right] of [['qty',.055,.102],['kg',.832,.952]]){
+      if(!r[key])box([x,r.numberBand[0],right,r.numberBand[1]],'missing')
+   }
+ })
+}
+function drawLines(){const p=pages[index],box=$('items');box.replaceChildren();$('add').hidden=omitted(p);if(omitted(p)){box.textContent=p.dest==='Lokalt'?'Lokalt gods holdes utenfor destinasjonsarkene.':'Denne siden holdes utenfor lastekortet.';return}
+ const errors=issues(p),bad=new Set(errors.map(e=>e.id.split('-')[0]));
+ p.rows.forEach((r,i)=>{const wrapper=el('details'),top=el('summary'),tag=el('b'),brief=el('span'),group=el('fieldset');
+ wrapper.className='rowCard tone'+(i%3);wrapper.open=i===0||bad.has(String(i));
+ tag.textContent='Varelinje '+(i+1);top.append(tag,brief);wrapper.append(top,group);group.className='line';
+ function describe(){brief.textContent='UN '+(r.un||'—')+' · Antall '+(r.qty||'—')+' · Emb.gr. '+(r.pg||(r.pgAbsent?'Ingen':'—'))}
+ describe();top.onclick=()=>{selectedRow=i;showBoxes()};
+ const selectRow=()=>{if(selectedRow!==i){selectedRow=i;showBoxes()}};group.onpointerenter=selectRow;group.onfocusin=selectRow;group.onclick=selectRow;
+ const heading=el('legend');heading.textContent='Varelinje '+(i+1);heading.className='srOnly';group.append(heading);
+ for(const [k,label] of Object.entries({qty:'Antall',pack:'Emballasje',un:'UN-nr.',pg:'Emb.gr.',tunnel:'Tunnelkategori',kg:p.layout==='waybill'?'Mengde kg':'Bruttovekt kg',slot:'Excel-rad'})){const l=el('label');l.textContent=label;const field=el(['pg','slot'].includes(k)?'select':'input');if(k==='pg')for(const v of ['','Ingen','1','2','3'])option(field,v,v||'Velg gruppe');if(k==='slot'){option(field,'','Automatisk');for(let j=3;j<=12;j++)option(field,j,j)}field.dataset.key=k;field.dataset.row=i;
+ field.value=k==='pg'&&!r.pg&&r.pgAbsent?'Ingen':r[k]||'';
+ field.oninput=()=>{if(k==='pg')r.pgAbsent=field.value==='Ingen';r[k]=field.value==='Ingen'?'':field.value;describe();dirty()};l.append(field);
+ if(!r[k] && r.fieldImages?.[k]){
+   const img=el('img');img.src='data:image/png;base64,'+r.fieldImages[k];
+   img.alt='Utsnitt fra originalen: '+label;img.className='source-number';l.append(img)
+ }
+ group.append(l)}
+ const b=el('button');b.textContent='Fjern linje';b.onclick=()=>{p.rows.splice(i,1);dirty();drawLines();mark()};group.append(b);box.append(wrapper)})}
+function issues(p){
+ if(omitted(p)||p.excluded)return [];
+ const out=[],need=(test,id,msg)=>{if(test)out.push({id,msg})};
+ need(!p.post.trim()||(domestic(p.land)&&!/^\d{4}$/.test(p.post.trim())),'post','Postnummer');
+ need(!p.land.trim(),'land','Mottakerland');need(!p.dest,'dest','Plassering');
+ if(config.ark.includes(p.dest))need(!containerValues()[p.dest],'pageUnit','Skriv container- eller trallenummer for '+p.dest);
+ need(!p.rows.length,'add','Varelinjer eller beslutning om å utelate siden');
+ need(p.review&&!p.reviewed,'review','Avstem varelinjene mot originalen');
+ for(const [i,r] of p.rows.entries()){
+   const field=(test,k,msg)=>need(test,i+'-'+k,'Linje '+(i+1)+': '+msg);
+   field(!/^[1-9]\d*$/.test(r.qty),'qty','antall');
+   field(!r.pack.trim(),'pack','emballasje');field(!/^\d{4}$/.test(r.un),'un','UN-nummer');
+   field(!['1','2','3'].includes(r.pg)&&!r.pgAbsent,'pg','emballasjegruppe (velg Ingen hvis den mangler på originalen)');
+   field(!/^([A-E](\/[A-E])?|[-–])$/i.test(r.tunnel),'tunnel','tunnelkategori (bruk – hvis ingen)');
+   field(!/^\d+([.,]\d+)?$/.test(r.kg)||Number(r.kg.replace(',','.'))<=0,'kg','bruttovekt');
+ }
+ return out
+}
+function unitField(sheet){
+ return Array.from($('cnt').querySelectorAll('input')).find(f=>f.dataset.sheet===sheet)
+}
+function containerChanged(field){
+ updateStart();
+ if(!pages[index])return;
+ if(!field.value.trim()){
+  let changed=false;
+  for(const p of pages)if(p?.approved&&!p.excluded&&p.dest===field.dataset.sheet){p.approved=false;changed=true}
+  if(changed)refresh()
+ }
+ mark()
+}
+$('pageUnit').oninput=()=>{
+ const field=unitField(pages[index]?.dest);if(!field)return;
+ field.value=$('pageUnit').value;containerChanged(field)
+};
+function mark(){
+ showBoxes();
+ const p=pages[index];if(!p)return;
+ const unit=unitField(p.dest);
+ $('unitLabel').hidden=!unit||p.excluded;
+ $('unitName').textContent=unit?'Container/tralle · '+p.dest:'';
+ if($('pageUnit').value!==(unit?.value||''))$('pageUnit').value=unit?.value||'';
+ const errors=issues(p),ids=new Set(errors.map(e=>e.id));
+ for(const field of [...$('form').querySelectorAll('[data-key]'),...['post','land','dest','pageUnit','add','review'].map($)]){
+   const key=field.dataset.key?field.dataset.row+'-'+field.dataset.key:field.id;
+   field.classList.toggle('invalid',ids.has(key));field.setAttribute('aria-invalid',ids.has(key));
+ }
+ $('reviewBox').hidden=!p.review||omitted(p)||p.excluded;$('review').checked=!!p.reviewed;
+ $('problem').textContent=p.excluded?(p.autoSkipped?'Fraktbrevet ble automatisk utelatt. Velg et destinasjonsark for å registrere varelinjer.':'Siden er utelatt. Velg et destinasjonsark for å ta den med igjen.'):errors.length?'Må kontrolleres: '+errors.map(e=>e.msg).join(' · '):'';
+ lockNavigation()
+}
+function lockNavigation(){
+ if(busy)return;
+ const firstPending=pages.findIndex(p=>!done(p));
+ const canVisit=i=>i>=0&&i<pages.length&&(manual||!!pages[i]||i===firstPending);
+ $('prev').disabled=!canVisit(index-1);$('next').disabled=!canVisit(index+1);
+ $('nav').disabled=false;
+ for(const [i,opt] of Array.from($('nav').options).entries())opt.disabled=!canVisit(i);
+}
+async function begin(){if(busy)return;const sender=$('sender').value.trim(),containers=containerValues();if(!sender||!Object.values(containers).some(Boolean)){updateStart();return}if(job&&!confirm('Åpne ny jobb og avslutte gjeldende registrering?'))return;const form=new FormData();for(const file of selectedFiles)form.append('file',file);if(!selectedFiles.length)throw Error('Velg minst én PDF.');form.append('sender',sender);form.append('containers',JSON.stringify(containers));
+ const previous=job?.id;
+ busy=true;controls(true);try{job=await(await api('/pdf',{method:'POST',body:form})).json();
+ releaseJob(previous);selectedFiles=[];renderFiles();lastContact=Date.now();++summaryRevision}finally{busy=false;controls(false)}
+ config.ark=job.sheets;syncUnits();config.ruter=job.routes;jobSkipLocal=job.skipLocal;localPosts=new Set(job.localPosts);renderAttachments();rules=[];$('moveTo').replaceChildren();option($('moveTo'),'','Velg nytt ark');for(const s of config.ark)option($('moveTo'),s,s);pages=Array(job.count).fill(null);$('nav').replaceChildren();pages.forEach((_,i)=>option($('nav'),i,'Side '+(i+1)));$('dest').replaceChildren();option($('dest'),'','Velg plassering');for(const d of [...config.ark,'Lokalt','Uten varelinjer'])option($('dest'),d,d);$('work').hidden=false;setSetup(false);refresh();$('navigation').scrollIntoView({block:'start'});await openPage(0,true)}
+function renderAttachments(){
+ const list=$('attachmentList');list.replaceChildren();
+ if(job.skipped?.length)notice('Identiske vedlegg allerede med i jobben: '+job.skipped.join(', ')+'. Disse telles én gang.');
+ $('attachmentSummary').textContent='Vedlegg ('+job.attachments.length+')';
+ for(const [i,file] of job.attachments.entries()){
+  const li=el('li'),remove=el('button');li.textContent=file.name+' · '+file.count+' sider ';
+  remove.textContent='Fjern vedlegg';remove.onclick=()=>removeAttachment(i).catch(e=>notice(e.message));li.append(remove);list.append(li)
+ }
+}
+async function removeAttachment(i){
+ if(busy)return;
+ const file=job.attachments[i],last=job.attachments.length===1;
+ if(!confirm('Fjerne '+file.name+(last?' og avslutte jobben?':' fra dette lastekortet?')))return;
+ if(last){
+  forgetJob();return
+ }
+ const offset=job.attachments.slice(0,i).reduce((n,f)=>n+f.count,0);
+ busy=true;controls(true);
+ try{
+  const oldId=job.id;
+  job=await(await api('/jobb/'+oldId+'/uten-vedlegg/'+i+'?expected='+pages.length,{method:'POST'})).json();
+  releaseJob(oldId);
+  pages.splice(offset,file.count);pages.forEach((p,j)=>{if(p)p.n=j+1});
+  $('nav').replaceChildren();pages.forEach((_,j)=>option($('nav'),j,'Side '+(j+1)));renderAttachments();inspecting=false;refresh()
+ }finally{busy=false;controls(false)}
+ const pending=pages.findIndex(p=>!done(p));
+ index=Math.min(index>=offset+file.count?index-file.count:index,pages.length-1);
+ if(pending>=0)await openPage(pending,true);else{$('nav').value=index;lockNavigation()}
+
+}
+function sourceLabel(index){
+ for(const file of job.attachments){if(index<file.count)return file.name+' · side '+(index+1)+' av '+file.count;index-=file.count}
+ return ''
+}
+let selectedFiles=[];
+function renderFiles(){
+ const list=$('uploads');list.replaceChildren();
+ selectedFiles.forEach((file,i)=>{const row=el('div'),name=el('strong'),size=el('small'),remove=el('button');
+ row.className='fileRow';name.textContent=file.name;size.textContent=Math.ceil(file.size/1024)+' kB';
+ remove.textContent='×';remove.setAttribute('aria-label','Fjern '+file.name);remove.onclick=()=>{if(!busy){selectedFiles.splice(i,1);renderFiles()}};
+ row.append(name,size,remove);list.append(row)});
+}
+function addFiles(files){if(busy)return;const good=Array.from(files).filter(f=>/\.pdf$/i.test(f.name));
+ if(good.length!==files.length)notice('Velg PDF-filer.');selectedFiles.push(...good);renderFiles()}
+action('moreFiles',()=>$('filePicker').click());
+$('filePicker').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('drag')};
+$('drop').ondragleave=()=>$('drop').classList.remove('drag');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');addFiles(e.dataTransfer.files)};
+$('scanFrame').onpointermove=e=>{
+ if(e.pointerType!=='mouse')return;
+ const rect=e.currentTarget.getBoundingClientRect();
+ e.currentTarget.style.setProperty('--origin',100*(e.clientX-rect.left)/rect.width+'% '+100*(e.clientY-rect.top)/rect.height+'%');
+};
+action('append',async()=>{
+ if(busy)return;
+ const form=new FormData();for(const file of $('appendInput').files)form.append('file',file);
+ if(!form.has('file'))throw Error('Velg minst én PDF å legge til.');
+ const previous=pages.length;busy=true;controls(true);
+ try{job=await(await api('/jobb/'+job.id+'/vedlegg?expected='+previous,{method:'POST',body:form})).json();
+ for(let i=previous;i<job.count;i++){pages.push(null);option($('nav'),i,'Side '+(i+1))}
+ $('appendInput').value='';renderAttachments();refresh()
+ }finally{busy=false;controls(false);lockNavigation()}
+ if(job.count===previous)return;
+ const pending=pages.findIndex(p=>!done(p));await openPage(pending,true)
+});
+action('start',()=>begin());
+action('prev',()=>openPage(index-1));action('next',()=>openPage(index+1));$('nav').onchange=()=>openPage(Number($('nav').value)).catch(e=>notice(e.message));
+for(const key of ['post','land'])$(key).oninput=()=>{const p=pages[index];p[key]=$(key).value;const zip=p.post.trim(),country=p.land.trim();
+ const route=domestic(country)&&!/^\d{4}$/.test(zip)?'':routed(p).sheet;
+ // Ved manglende land vis det norske treffet som forslag. Land må fortsatt bekreftes.
+ setDest(route)};
+function setDest(d){pages[index].dest=d;$('dest').value=d;dirty();hints();drawLines();mark()}
+$('dest').onchange=()=>setDest($('dest').value);action('local',async()=>{setDest('Lokalt');await finishPage(false)});action('nonlocal',()=>{$('dest').focus();$('choose').hidden=true});
+action('moveBtn',()=>{
+ const current=pages[index],to=$('moveTo').value,scope=$('scope').value,from=current.dest;
+ if(!to||to===from)throw Error('Velg et annet destinasjonsark.');
+ const rule={from,to,scope,post:current.post.trim(),domestic:domestic(current.land)};
+ if(scope!=='page'&&!config.ark.includes(from))throw Error('Velg opprinnelig destinasjonsark først.');
+ if(scope==='post'&&!rule.post)throw Error('Fyll inn mottakerens postnummer først.');
+ if(scope!=='page'){
+   const label=scope==='post'?'alle sider med postnummer '+rule.post:'alle sider';
+   if(!confirm('Flytte '+label+' fra '+from+' til '+to+' i denne jobben, også sider som åpnes senere?'))return;
+   rules.push(rule);
+   for(const p of pages)if(p&&matchesMove(p,p.dest||(manual?routedBefore(p):''),rule))moveRows(p,to);
+ }else moveRows(current,to);
+ render();$('moveMsg').textContent=scope==='page'?'Alle varelinjene på denne siden er flyttet til '+to+'.':'Omruting til '+to+' gjelder denne jobben. Berørte sider må godkjennes.';
+ function routedBefore(p){let sheet=destination(p);for(const r of rules.slice(0,-1))if(matchesMove(p,sheet,r))sheet=r.to;return sheet}
+});
+action('add',()=>{pages[index].rows.push({qty:'',pack:'',un:'',pg:'',tunnel:'',kg:'',slot:''});dirty();drawLines();mark()});
+async function finishPage(skip){
+ inspecting=false;
+ const p=pages[index];
+ if(skip){p.excluded=true;p.approved=false}
+ else{p.excluded=false;const errors=issues(p);if(errors.length){render();if(errors[0].id==='pageUnit')$('pageUnit').focus();throw Error(errors[0].msg)}p.approved=true}
+ render();const pending=pages.findIndex(v=>!done(v));if(pending>=0)await openPage(pending,true);if(pages.every(done))$('export').focus({preventScroll:true})
+}
+$('review').onchange=()=>{pages[index].reviewed=$('review').checked;dirty()};
+action('exclude',()=>finishPage(true));action('approve',()=>finishPage(false));
+let auth='',zoneData={},zoneSnapshot={};
+async function adminRequest(url,options={}){
+ const r=await fetch(url,{...options,headers:{...options.headers,'X-Lastekort-Admin':auth}});
+ if(r.status===401||r.status===403){logout();throw Error('Feil brukernavn eller passord.')}
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.detail||'Forespørselen mislyktes.')}
+ return r
+}
+let statsTimer=0,statsRequest=null;
+const numbers=new Intl.NumberFormat('nb-NO',{maximumFractionDigits:1});
+function bytes(value){
+ const units=['B','KiB','MiB','GiB','TiB','PiB'];
+ let i=0;while(value>=1024&&i<units.length-1){value/=1024;i++}
+ return numbers.format(value)+' '+units[i]
+}
+function showStats(d){
+ const text=(key,value)=>$(key).textContent=value;
+ const percent=n=>numbers.format(n)+' %';
+ const meter=(key,n)=>{
+   n=Math.min(100,Math.max(0,n));text(key+'Percent',percent(n));
+   const bar=$(key+'Bar');bar.style.width=n+'%';bar.classList.toggle('hot',n>=90)
+ };
+ const volumeText=v=>bytes(v.free)+' ledig av '+bytes(v.total);
+ const disk=d.disk, v=disk.volume, o=d.ocr;
+ const metrics=d.cpu!=null&&d.rss!=null;
+ $('statsSetup').hidden=metrics;
+ if(metrics){
+  text('appCpu',percent(d.cpu));text('appRam',bytes(d.rss));
+  meter('cpu',d.serverCpu);meter('ram',100*(1-d.memoryFree/d.memoryTotal));
+  text('ramNote',bytes(d.memoryFree)+' tilgjengelig av '+bytes(d.memoryTotal));
+ }else{
+  for(const id of ['appCpu','appRam','cpuPercent','ramPercent'])text(id,'–');
+  for(const id of ['cpuBar','ramBar'])$(id).style.width='0%';
+  text('ramNote','Krever psutil');
+ }
+ text('appStorage',bytes(disk.total));meter('disk',100*v.used/v.total);
+ text('cpuNote',d.cores+(d.cores===1?' logisk prosessor':' logiske prosessorer'));
+ text('diskNote',volumeText(v));$('tempVolume').hidden=!disk.tempVolume;
+ if(disk.tempVolume)text('tempVolume','Disk for vedlegg · '+volumeText(disk.tempVolume));
+ for(const key of ['archive','temp','settings','program']){
+   const id=key[0].toUpperCase()+key.slice(1);text('stat'+id,bytes(disk[key]));
+   $('seg'+id).style.width=(disk.total?100*disk[key]/disk.total:0)+'%'
+ }
+ const running=Math.max(o.waiting,o.readers);
+ text('openJobs',disk.jobs);text('runningPages',running);text('waitingPages',o.ready);text('workerLimit',o.fallback?'1 (reserve)':o.limit===o.configured?o.limit:o.limit+' → '+o.configured);
+ if(workerInfo?.configured===o.configured)workerMessage(o);
+ text('ocrStatus',running?'Leser sider':o.pool?'Venter':'I hvile');
+ $('ocrStatus').classList.toggle('working',!!running);
+ const hours=Math.floor(d.uptime/3600),minutes=Math.floor(d.uptime/60)%60;
+ text('upTime',hours>=24?Math.floor(hours/24)+' d '+hours%24+' t':hours?hours+' t '+minutes+' min':minutes?minutes+' min':d.uptime+' sek');
+ $('statsTime').classList.remove('failed');
+ text('statsTime','Oppdatert kl. '+new Date().toLocaleTimeString('nb-NO',{timeZone:'Europe/Oslo'}))
+}
+function stopStats(){
+ clearTimeout(statsTimer);statsRequest?.abort();statsRequest=null;$('refreshStats').disabled=false
+}
+function statsVisible(){
+ return !!auth&&!$('adminPanel').hidden&&!$('statsPanel').hidden&&!document.hidden
+}
+async function pollStats(){
+ if(!statsVisible()||statsRequest)return;
+ clearTimeout(statsTimer);
+ const request=statsRequest=new AbortController();
+ $('refreshStats').disabled=true;
+ try{
+  const data=await(await adminRequest('/admin/statistikk',{signal:request.signal,cache:'no-store'})).json();
+  if(request===statsRequest&&statsVisible())showStats(data)
+ }catch(e){
+  if(request===statsRequest&&e.name!=='AbortError'){
+   $('statsTime').classList.add('failed');
+   $('statsTime').textContent='Kunne ikke oppdatere. Prøver igjen om 5 sekunder.'
+  }
+ }finally{
+  if(request===statsRequest){
+   statsRequest=null;$('refreshStats').disabled=false;
+   if(statsVisible())statsTimer=setTimeout(pollStats,5000)
+  }
+ }
+}
+function adminView(stats){
+ stopStats();
+ $('adminMenu').hidden=!auth;$('login').hidden=!!auth;
+ $('adminTools').hidden=!auth||stats;$('statsPanel').hidden=!auth||!stats;
+ $('settingsTab').setAttribute('aria-pressed',!stats);$('statsTab').setAttribute('aria-pressed',stats);
+ if(stats)pollStats()
+}
+action('settingsTab',()=>adminView(false));action('statsTab',()=>adminView(true));
+action('refreshStats',pollStats);
+document.addEventListener('visibilitychange',()=>{if(statsVisible())pollStats();else stopStats()});
+function logout(){auth='';zoneData={};zoneSnapshot={};adminView(false);$('pass').value='';$('routeMsg').textContent=''}
+async function loadAdmin(){
+ const data=await(await adminRequest('/admin')).json();zoneData=data.postnumre;zoneSnapshot=data.soner;
+ const map=$('zoneMap');map.replaceChildren();
+ for(const dest of data.ark){
+  const row=el('div'),label=el('label'),input=el('input'),save=el('button');row.className='adminRow';label.textContent=dest;
+  input.dataset.dest=dest;input.value=Object.keys(data.soner).filter(z=>data.soner[z]===dest).join(', ');label.append(input);
+  save.textContent='Lagre';save.onclick=()=>saveDestination(dest,input.value,false).catch(e=>notice(e.message));
+  const del=el('button');del.textContent='Slett';del.className='deleteDest';del.setAttribute('aria-label','Slett '+dest);
+  del.onclick=async()=>{const zones=Object.keys(data.soner).filter(z=>data.soner[z]===dest).map(Number).sort((a,b)=>a-b);
+   if(!confirm('Slette '+dest+' fra nye jobber? '+(zones.length?'Lastesoner uten destinasjon: '+zones.join(', ')+'.':'Ingen lastesoner er tilknyttet.')))return;
+   del.disabled=true;
+   try{await adminRequest('/admin/destinasjoner?name='+encodeURIComponent(dest),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({zones})});
+    await loadAdmin();if(!job)await setup();$('zoneMsg').textContent=dest+' er slettet.'
+   }catch(err){notice(err.message)}finally{del.disabled=false}
+  };
+  row.append(label,save,del);map.append(row)
+ }
+ setWorkerChoice(data.ocr);
+ $('skipLocal').checked=data.skipLocal;$('settingState').textContent='Gjelder fra neste jobb.';
+ $('editZone').replaceChildren();option($('editZone'),'','Velg sone');
+ for(const [z,name] of Object.entries(data.soner))option($('editZone'),z,z+' · '+name);
+ showZone();if($('adminMenu').hidden)adminView(false)
+}
+let workerInfo=null;
+function workerMessage(info){
+ workerInfo=info;
+ const active=info.limit===1?'1 prosess':info.limit+' prosesser';
+ $('workerState').textContent=info.fallback?'Leser én side om gangen i reservemodus. Lagre på nytt for å prøve igjen.':
+   info.limit===info.configured?'Gjeldende grense · '+active:
+   'Lagret · '+info.configured+'. Endres fra '+info.limit+' når lesekøen er tom.';
+}
+function setWorkerChoice(info){
+ workerMessage(info);
+ $('ocrWorker'+info.configured).checked=true;
+ $('saveWorkers').disabled=!info.fallback;
+}
+$('workerChoice').onchange=e=>{
+ $('saveWorkers').disabled=!workerInfo.fallback&&Number(e.target.value)===workerInfo.configured;
+};
+action('saveWorkers',async()=>{
+ const count=Number($('workerChoice').querySelector('input:checked')?.value);
+ if(!Number.isInteger(count)||count<1||count>10)throw Error('Velg mellom 1 og 10 OCR-prosesser.');
+ $('workerChoice').disabled=true;$('saveWorkers').disabled=true;
+ try{
+  const response=await adminRequest('/admin/ocr-workers',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({workers:count})});
+  const info=await response.json();
+  setWorkerChoice(info);
+  if(info.limit===count)$('workerState').textContent='Lagret · '+(count===1?'1 prosess':'opptil '+count+' prosesser')+'.';
+ }catch(e){$('saveWorkers').disabled=false;throw e}
+ finally{$('workerChoice').disabled=false}
+});
+$('skipLocal').onchange=async e=>{
+ const box=e.target,enabled=box.checked;box.disabled=true;
+ try{await adminRequest('/admin/skip-local?enabled='+enabled,{method:'PUT'});$('settingState').textContent='Lagret · '+(enabled?'På':'Av')+' fra neste jobb.'}
+ catch(err){box.checked=!enabled;$('settingState').textContent=err.message}
+ finally{box.disabled=false}
+};
+async function saveDestination(name,text,create){
+ const parts=text.trim().split(/[,;\s]+/).filter(Boolean);if(parts.some(p=>!/^\d{1,5}$/.test(p)))throw Error('Bruk heltall adskilt med komma.');
+ await adminRequest('/admin/destinasjoner',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.trim(),zones:parts.map(Number),create})});
+ await loadAdmin();if(!job)await setup();$('zoneMsg').textContent=name+' lagret. Endringen gjelder nye jobber.';
+}
+action('saveZones',async()=>{
+ const entries={};
+ for(const field of $('zoneMap').querySelectorAll('input')){
+  for(const raw of field.value.trim().split(/[,;\s]+/).filter(Boolean)){
+   if(!/^\d{1,5}$/.test(raw))throw Error('Ugyldig lastesone for '+field.dataset.dest+'.');
+   const z=Number(raw);if(entries[z]&&entries[z]!==field.dataset.dest)throw Error('Lastesone '+z+' står på flere destinasjoner.');
+   entries[z]=field.dataset.dest
+  }
+ }
+ await adminRequest('/admin/sonekart',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({before:zoneSnapshot,after:entries})});
+ await loadAdmin();if(!job)await setup();$('zoneMsg').textContent='Endringene er lagret. Gjelder nye jobber.'
+});
+action('createDest',async()=>{await saveDestination($('newDest').value,$('newZones').value,true);$('newDest').value='';$('newZones').value=''});
+function showZone(){const z=zoneData[$('editPost').value];$('editZone').value=z??'';
+ $('postInfo').textContent=$('editPost').value.length===4?(z?'Gjeldende sone: '+z:'Nytt postnummer') : ''}
+$('editPost').oninput=showZone;
+$('login').onsubmit=async e=>{e.preventDefault();notice();try{auth=btoa(String.fromCharCode(...new TextEncoder().encode($('user').value+':'+$('pass').value)));await loadAdmin();$('pass').value=''}catch(err){notice(err.message)}};
+action('logout',logout);
+action('template',async()=>{
+ const r=await adminRequest('/admin/importmal'),url=URL.createObjectURL(await r.blob());
+ const a=el('a');a.href=url;a.download='Postnummer-importmal.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+});
+async function reloadRoutes(post){
+ await setup();await loadAdmin();
+ if(job){rules=[];for(const p of pages)if(p&&!p.excluded&&(!post||p.post.trim()===post)){p.edited=true;p.approved=false;p.dest=destination(p)}render()}
+}
+action('savePost',async()=>{
+ const post=$('editPost').value,z=$('editZone').value;
+ if(!/^\d{4}$/.test(post)||!z)throw Error('Velg et firesifret postnummer og en lastesone.');
+ await adminRequest('/admin/post/'+post+'?zone='+z,{method:'PUT'});await reloadRoutes(post);$('postInfo').textContent=post+' lagret med sone '+z+'.'
+});
+action('import',async()=>{
+ if(!$('routeFile').files[0])throw Error('Velg en Excel-fil.');
+ if(!confirm('Erstatte hele postnummerlisten med innholdet i filen?'))return;
+ const f=new FormData();f.append('file',$('routeFile').files[0]);const v=await(await adminRequest('/ruter',{method:'POST',body:f})).json();
+ await reloadRoutes();$('routeMsg').textContent=v.antall+' postnumre lagret.'
+});
+action('export',async()=>{if(!$('sender').value.trim()){setSetup(true);$('sender').focus();throw Error('Skriv inn avsender.')}const containers={};for(const f of $('cnt').querySelectorAll('input'))containers[f.dataset.sheet]=f.value;
+ for(const sheet of new Set(pages.filter(p=>!p.excluded&&!omitted(p)).map(p=>p.dest))){
+   if(!containers[sheet]?.trim()){const f=Array.from($('cnt').querySelectorAll('input')).find(x=>x.dataset.sheet===sheet);setSetup(true);$('cnt').closest('details').open=true;f.focus();throw Error('Skriv inn containernummer for '+sheet+'.')}
+ }
+ const res=await api('/jobb/'+job.id+'/excel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(exportData())});notice('Lastekortet er lagret i arkivet i 30 dager.');let url=URL.createObjectURL(await res.blob());let a=el('a');a.href=url;a.download='Lastekort-'+new Date().toLocaleDateString('sv-SE')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+let archiveRows=[];
+const archiveDay=new Intl.DateTimeFormat('nb-NO',{dateStyle:'long',timeZone:'Europe/Oslo'});
+const archiveTime=new Intl.DateTimeFormat('nb-NO',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Oslo'});
+function drawArchive(){
+ const list=$('archiveList'),query=$('archiveSearch').value.trim().toLocaleLowerCase('nb-NO');
+ list.replaceChildren();let day='',count=0;
+ for(const entry of archiveRows){
+  const date=new Date(entry.tid*1000),label=archiveDay.format(date),clock=archiveTime.format(date);
+  const haystack=[label,date.toLocaleDateString('nb-NO',{timeZone:'Europe/Oslo'}),clock,entry.sender,entry.ruter].join(' ').toLocaleLowerCase('nb-NO');
+  if(query&&!haystack.includes(query))continue;
+  if(label!==day){const h=el('h3');h.textContent=day=label;list.append(h)}
+  count++;
+  const card=el('article'),info=el('div'),title=el('strong'),by=el('small'),routes=el('details'),summary=el('summary'),chips=el('div'),link=el('a');
+  title.textContent='Lastekort · kl. '+clock;by.textContent='Sendt av '+entry.sender;info.append(title,by);
+  const labels=entry.ruter?entry.ruter.split(/(?<=\)), (?=[^,]+ \()/):[];
+  summary.textContent=labels.length===1?labels[0]:labels.length+' destinasjoner';
+  chips.className='archiveChips';for(const text of labels){const chip=el('span');chip.textContent=text;chips.append(chip)}
+  routes.append(summary,chips);link.href='/arkiv/'+entry.id;link.textContent='↓ Last ned Excel';
+  card.append(info,routes,link);list.append(card)
+ }
+ $('archiveCount').textContent=query?count+' treff av '+archiveRows.length:archiveRows.length+' lagrede lastekort';
+ if(!count)list.textContent=query?'Ingen lastekort passer til søket.':'Ingen lagrede lastekort de siste 30 dagene.'
+}
+$('archiveSearch').oninput=drawArchive;
+async function tab(name){
+ const archive=name==='saved',admin=name==='admin',working=!archive&&!admin,isManual=name==='manual';
+ if(working&&job&&manual!==isManual){
+   if(!confirm('Avslutte gjeldende jobb og bytte arbeidsmåte?'))return;
+   forgetJob()
+ }
+ if(working)manual=isManual;$('newTab').setAttribute('aria-pressed',working);
+ for(const [id,selected] of [['autoTab',working&&!manual],['manualTab',working&&manual],['savedTab',archive],['adminTab',admin]])$(id).setAttribute('aria-pressed',selected);
+ $('adminPanel').hidden=!admin;$('registration').hidden=!working;$('saved').hidden=!archive;
+ if(statsVisible())pollStats();else stopStats();
+ $('modeInfo').textContent=manual?'Se foreslått ark, velg plassering og godkjenn eller utelat hver side.':'Komplette sider behandles automatisk. Appen stopper ved felt som må kontrolleres.';
+ if(archive){
+   archiveRows=[];$('archiveCount').textContent='';$('archiveList').textContent='Henter arkivet …';
+   archiveRows=await(await api('/arkiv')).json();drawArchive()
+
+ }
+}
+action('adminTab',()=>tab('admin'));action('autoTab',()=>tab('auto'));action('manualTab',()=>tab('manual'));action('savedTab',()=>tab('saved'));
+window.onbeforeunload=e=>{if(job){e.preventDefault();e.returnValue=''}};
+setup().catch(e=>notice(e.message));
+</script></html>

@@ -1,0 +1,461 @@
+from functools import wraps
+from ocr_ko import MAX_WORKERS, PageQueue
+from jobber import JobFiles
+from statistikk import Statistics
+import shutil
+from threading import RLock
+
+import hashlib
+import logging
+import sqlite3
+from fastapi import Depends
+from admin_auth import admin
+from settings import PRIVATE, RESOURCES, PROFILE
+from openpyxl import Workbook
+import json
+import os
+import re
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+from zipfile import BadZipFile
+
+import pymupdf
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+import uvicorn
+
+import asyncio
+from contextlib import asynccontextmanager, suppress, ExitStack
+from datetime import datetime
+import arkiv
+import kort
+from lesing import scan_file, engine
+
+@asynccontextmanager
+async def lifespan(app):
+    async def cleanup():
+        ticks = 0
+        while True:
+            await asyncio.sleep(15)
+            ticks += 1
+            try:
+                await asyncio.to_thread(jobs.cleanup)
+                if ticks % 240 == 0:
+                    await asyncio.to_thread(arkiv.prune)
+            except Exception:
+                logging.getLogger('uvicorn.error').exception('Feil under automatisk opprydding')
+    arkiv.prune()
+    task = asyncio.create_task(cleanup())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        await asyncio.to_thread(scans.close)
+
+scans = PageQueue()
+worker_settings_lock = RLock()
+statistics = Statistics()
+app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None)
+# Windows laster startmodulen på nytt i hver OCR-prosess. Bare serveren åpner databasen.
+if __name__ != '__mp_main__':
+    (PRIVATE/'temp').mkdir(exist_ok=True)
+    temp=TemporaryDirectory(prefix='lastekort-',dir=PRIVATE/'temp')
+    root=Path(temp.name)
+    jobs=JobFiles(root, scans)
+    if not kort.DB.exists(): kort.import_routes(RESOURCES/'postnummer.xlsx')
+
+    with sqlite3.connect(kort.DB) as con:
+        con.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+        con.execute("INSERT OR IGNORE INTO settings VALUES ('skip_local',1)")
+        choice = con.execute("SELECT value FROM settings WHERE key='ocr_workers'").fetchone()
+        if choice and type(choice[0]) is int and 1 <= choice[0] <= MAX_WORKERS:
+            scans.configure(choice[0])
+
+        con.execute("CREATE TABLE IF NOT EXISTS zones (zone INTEGER PRIMARY KEY, sheet TEXT NOT NULL)")
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE name='destinations'").fetchone():
+            con.executemany("INSERT OR IGNORE INTO zones VALUES (?,?)",kort.ZONES.items())
+            con.execute("CREATE TABLE destinations (name TEXT PRIMARY KEY COLLATE NOCASE)")
+            con.executemany("INSERT INTO destinations VALUES (?)",[(s,) for s in kort.SHEETS])
+
+def skip_local():
+    with sqlite3.connect(kort.DB) as con:
+        return bool(con.execute("SELECT value FROM settings WHERE key='skip_local'").fetchone()[0])
+
+pdf_lock = RLock()
+
+def using_job(fn):
+    @wraps(fn)
+    def guarded(*args, **kwargs):
+        with jobs.use(kwargs['job'] if 'job' in kwargs else args[0]):
+            return fn(*args, **kwargs)
+    return guarded
+
+def serialized_pdf(fn):
+    @wraps(fn)
+    def locked(*args, **kwargs):
+        with pdf_lock:
+            return fn(*args, **kwargs)
+    return locked
+
+@app.exception_handler(ValueError)
+async def invalid(request,exc):
+    return JSONResponse({'detail':str(exc)},status_code=400)
+
+from fastapi.staticfiles import StaticFiles
+app.mount('/bilder', StaticFiles(directory=RESOURCES/'bilder'),name='bilder')
+
+@app.get('/')
+def home(): return FileResponse(kort.BASE/'index.html',headers={'Cache-Control':'no-store'})
+
+@app.get('/health')
+def health():
+    return {'status': 'ok', 'version': '21', 'ocr': bool(engine())}
+
+@app.get('/oppsett')
+def config(): return dict(ark=kort.destinations(),ruter=kort.routes(),ocr=bool(engine()),
+    terminal=PROFILE['terminal'],aliases=PROFILE['aliases'],exportSheet=PROFILE['export_sheet'])
+
+def manifest(folder):
+    return json.loads((folder/'vedlegg.json').read_text(encoding='utf-8'))
+
+def store_files(folder, files, existing=()):
+    entries=list(existing)
+    count=sum(e['count'] for e in entries)
+    known={e['sha256'] for e in entries}
+    skipped=[]
+    with ExitStack() as rollback:
+        for name,source in files:
+            filename=uuid4().hex+'.pdf'
+            path=folder/filename
+            rollback.callback(path.unlink,missing_ok=True)
+            hasher=hashlib.sha256()
+            # Kopier i små blokker, også når et vedlegg allerede ligger på disk.
+            with path.open('xb') as out:
+                while chunk := source.read(256*1024):
+                    if out.tell()+len(chunk)>50*1024**2:
+                        raise ValueError('Hvert vedlegg kan være inntil 50 MB.')
+                    hasher.update(chunk)
+                    out.write(chunk)
+            digest=hasher.hexdigest()
+            if digest in known:
+                path.unlink()
+                skipped.append(name)
+                continue
+            known.add(digest)
+            try:
+                with pymupdf.open(path,filetype='pdf') as doc:
+                    if doc.needs_pass or not len(doc): raise ValueError()
+                    size=len(doc)
+            except Exception as e: raise ValueError(f'Uleselig PDF: {name}') from e
+            count+=size
+            if count>250: raise ValueError('Velg maksimalt 250 PDF-sider per jobb etter at identiske vedlegg er fjernet.')
+            entries.append(dict(name=name,file=filename,count=size,sha256=digest))
+        if not entries: raise ValueError('Velg minst ett vedlegg.')
+        tmp=folder/'vedlegg.tmp'
+        tmp.write_text(json.dumps(entries,ensure_ascii=False),encoding='utf-8')
+        tmp.replace(folder/'vedlegg.json')
+        rollback.pop_all()
+    return dict(id=folder.name,count=count,skipped=skipped,attachments=[dict(name=e['name'],count=e['count']) for e in entries])
+
+def read_files(files):
+    for f in files:
+        yield f.filename or 'Vedlegg.pdf', f.file
+
+@serialized_pdf
+def start(files):
+    folder=root/uuid4().hex
+    folder.mkdir()
+    try:
+        return store_files(folder,files)
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise
+
+@app.post('/pdf')
+def upload(file:list[UploadFile]=File(...),sender:str=Form(''),containers:str=Form('{}')):
+    if not sender.strip(): raise ValueError('Velg eller skriv inn avsender før start.')
+    try: selected=json.loads(containers)
+    except ValueError: selected=None
+    options=config()
+    if not isinstance(selected,dict) or not any(
+        sheet in options["ark"] and isinstance(value,str) and value.strip() for sheet,value in selected.items()
+    ): raise ValueError('Fyll inn minst ett containernummer før start.')
+    local_posts=(RESOURCES/'lokalgods.txt').read_text(encoding='utf-8-sig').split()
+    if not all(re.fullmatch('[0-9]{4}',post) for post in local_posts):
+        raise ValueError('Lokalgodslisten må inneholde firesifrede postnumre.')
+    result=start(read_files(file))
+    result.update(skipLocal=skip_local(),localPosts=local_posts,routes=options['ruter'],sheets=options['ark'])
+    (root/result['id']/'ark.json').write_text(json.dumps(result['sheets']),encoding='utf-8')
+    return result
+
+@app.post('/jobb/{job}/vedlegg')
+@using_job
+@serialized_pdf
+def append_files(job:str,expected:int,file:list[UploadFile]=File(...)):
+    folder=folder_for(job)
+    entries=manifest(folder)
+    if sum(e['count'] for e in entries)!=expected:
+        raise HTTPException(409,'Sidetallet har endret seg. Kontroller vedleggene før nytt forsøk.')
+    return store_files(folder,read_files(file),entries)
+
+@app.post('/jobb/{job}/uten-vedlegg/{position}')
+@using_job
+@serialized_pdf
+def without_attachment(job:str,position:int,expected:int):
+    folder=folder_for(job)
+    entries=manifest(folder)
+    if expected!=sum(e['count'] for e in entries):
+        raise HTTPException(409,'Vedleggene har endret seg.')
+    if not 0<=position<len(entries) or len(entries)<2:
+        raise ValueError('Jobben må ha minst ett vedlegg.')
+    def kept():
+        for i,entry in enumerate(entries):
+            if i!=position:
+                with (folder/entry['file']).open('rb') as source:
+                    yield entry['name'],source
+    result=start(kept())
+    (root/result['id']/'ark.json').write_bytes((folder/'ark.json').read_bytes())
+    return result
+
+@app.get('/admin/statistikk',dependencies=[Depends(admin)])
+def stats():
+    return JSONResponse(statistics.read(kort.BASE,root,scans),headers={'Cache-Control':'no-store'})
+
+@app.get('/admin',dependencies=[Depends(admin)])
+def admin_info():
+    with sqlite3.connect(kort.DB) as con:
+        return dict(skipLocal=skip_local(),ocr=scans.status(),ark=kort.destinations(),soner=kort.zones(),postnumre=dict(con.execute('SELECT post,zone FROM routes')))
+
+@app.put('/admin/ocr-workers',dependencies=[Depends(admin)])
+def set_ocr_workers(body:dict):
+    count = body.get('workers')
+    if type(count) is not int or not 1 <= count <= MAX_WORKERS:
+        raise ValueError('Velg et heltall fra 1 til 10.')
+    with worker_settings_lock:
+        with sqlite3.connect(kort.DB) as con:
+            con.execute("INSERT OR REPLACE INTO settings VALUES ('ocr_workers', ?)", (count,))
+        scans.configure(count)
+        return scans.status()
+
+@app.put('/admin/skip-local',dependencies=[Depends(admin)])
+def set_skip_local(enabled:bool):
+    with sqlite3.connect(kort.DB) as con:
+        con.execute("UPDATE settings SET value=? WHERE key='skip_local'",(int(enabled),))
+    return {'enabled':enabled}
+
+@app.put('/admin/sonekart',dependencies=[Depends(admin)])
+def replace_zone_map(body:dict):
+    requested=body.get('after')
+    if not isinstance(requested,dict): raise ValueError('Ugyldig sonekart.')
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('BEGIN IMMEDIATE')
+        before={str(z):dest for z,dest in con.execute('SELECT zone,sheet FROM zones')}
+        if before!=body.get('before'): raise HTTPException(409,'Lastesonene er endret. Åpne Admin på nytt før du lagrer.')
+        destinations={d for d, in con.execute('SELECT name FROM destinations')}
+        if any(not re.fullmatch(r'0|[1-9][0-9]{0,4}',z) or not isinstance(dest,str) or dest not in destinations for z,dest in requested.items()):
+            raise ValueError('Ugyldig lastesone eller destinasjon.')
+        con.execute('DELETE FROM zones')
+        con.executemany('INSERT INTO zones VALUES (?,?)',[(int(z),dest) for z,dest in requested.items()])
+    return {'saved':True}
+
+@app.delete('/admin/destinasjoner',dependencies=[Depends(admin)])
+def delete_destination(name:str,body:dict):
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('BEGIN IMMEDIATE')
+        if not con.execute('SELECT 1 FROM destinations WHERE name=? COLLATE BINARY',(name,)).fetchone():
+            raise HTTPException(404,'Destinasjonen finnes ikke.')
+        zones=[z for z, in con.execute('SELECT zone FROM zones WHERE sheet=? ORDER BY zone',(name,))]
+        if zones!=body.get('zones'):
+            raise HTTPException(409,'Lastesonene er endret. Åpne Admin på nytt og kontroller sonene.')
+        con.execute('DELETE FROM zones WHERE sheet=?',(name,))
+        con.execute('DELETE FROM destinations WHERE name=?',(name,))
+    return {'deleted':name}
+
+@app.post('/admin/destinasjoner',dependencies=[Depends(admin)])
+def save_destination(body:dict):
+    name=body.get('name')
+    zones=body.get('zones')
+    if not isinstance(name,str) or not name.strip() or len(name)>31 or re.search(r"[\x00-\x1f\[\]:*?/\\]",name) or name.strip("' ")!=name:
+        raise ValueError('Velg et gyldig Excel-arknavn på 1–31 tegn.')
+    if not isinstance(zones,list) or not all(type(z) is int and 0<=z<=99999 for z in zones):
+        raise ValueError('Oppgi lastesonene som heltall.')
+    reserved={'history','lokalt','uten varelinjer','diverse','materiell','adr-rid-2021 tilpasset','alle un-numre uten redigering','side 2 i lastekortet','br.veiledning'}
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('BEGIN IMMEDIATE')
+        existing=[r[0] for r in con.execute('SELECT name FROM destinations')]
+        if body.get('create'):
+            if name.casefold() in reserved|{s.casefold() for s in existing}: raise ValueError('Arknavnet er opptatt.')
+            con.execute('INSERT INTO destinations VALUES (?)',(name,))
+        elif name not in existing: raise ValueError('Ukjent destinasjon.')
+        con.execute('DELETE FROM zones WHERE sheet=?',(name,))
+        con.executemany('INSERT OR REPLACE INTO zones VALUES (?,?)',[(z,name) for z in set(zones)])
+    return {'name':name}
+
+@app.put('/admin/zones/{zone}',dependencies=[Depends(admin)])
+def change_zone(zone:int,sheet:str):
+    if zone not in kort.zones() or sheet not in kort.destinations(): raise ValueError('Velg en gyldig sone og destinasjon.')
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('UPDATE zones SET sheet=? WHERE zone=?',(sheet,zone))
+    return {'sheet':sheet}
+
+@app.put('/admin/post/{post}',dependencies=[Depends(admin)])
+def edit_post(post:str,zone:int):
+    if not re.fullmatch('[0-9]{4}',post) or zone not in kort.zones():
+        raise ValueError('Velg fire sifre og en gyldig lastesone.')
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('INSERT OR REPLACE INTO routes VALUES (?,?)',(post,zone))
+    return {'post':post,'zone':zone}
+
+@app.get('/admin/importmal',dependencies=[Depends(admin)])
+def template():
+    wb=Workbook()
+    sheet=wb.active
+    sheet.title='Postnummer'
+    sheet.append(['post_nr','lastesone_nr'])
+    with sqlite3.connect(kort.DB) as con:
+        for n,(post,zone) in enumerate(con.execute('SELECT post,zone FROM routes ORDER BY post'),2):
+            sheet.append([post,zone])
+            sheet.cell(n,1).number_format='@'
+    sheet.freeze_panes='A2'
+    sheet.column_dimensions['A'].width=18
+    sheet.column_dimensions['B'].width=20
+    guide=wb.create_sheet('Veiledning')
+    for line in ['Første ark inneholder gjeldende liste. Rediger eller legg til rader der.',
+                 'post_nr: fire sifre. Behold nuller først, for eksempel 0001.',
+                 'lastesone_nr: sonenummer fra listen under.',
+                 'Opplasting erstatter hele postnummerlisten. Behold alle rader som fortsatt gjelder.']:
+        guide.append([line])
+    for zone,name in sorted(kort.zones().items()): guide.append([zone,name])
+    guide.column_dimensions['A'].width=95
+    stream=BytesIO()
+    wb.save(stream)
+    return Response(stream.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition':'attachment; filename=Postnummer-importmal.xlsx'})
+
+@app.post('/ruter',dependencies=[Depends(admin)])
+def replace(file:UploadFile=File(...)):
+    data=file.file.read(5*1024**2+1)
+    if len(data)>5*1024**2: raise ValueError('Maksimal listestørrelse er 5 MB.')
+    try: return {'antall':kort.import_routes(BytesIO(data))}
+    except (BadZipFile,KeyError,OSError) as e: raise ValueError('Velg en gyldig Excel-liste (.xlsx).') from e
+
+@app.post('/jobb/{job}/avslutt',status_code=204)
+def end_job(job:str):
+    jobs.discard(job)
+    return Response(status_code=204)
+
+@app.post('/jobb/{job}/aktiv',status_code=204)
+@using_job
+def keep_alive(job:str):
+    return Response(status_code=204)
+
+def folder_for(job):
+    if not re.fullmatch(r'[a-f0-9]{32}',job) or not (root/job).is_dir(): raise HTTPException(404,'Jobben finnes ikke.')
+    return root/job
+
+def page_window(job, n, limit=1):
+    # Filene er uforanderlige. Ved fjerning av et vedlegg opprettes en ny jobb.
+    folder=folder_for(job)
+    result=[]
+    if n>0:
+        for entry in manifest(folder):
+            if n>entry['count']:
+                n-=entry['count']
+                continue
+            path=folder/entry['file']
+            for i in range(n-1,entry['count']):
+                result.append((path,i))
+                if len(result)==limit: return result
+            n=1
+    if not result: raise HTTPException(404,'Ukjent side.')
+    return result
+
+@app.get('/jobb/{job}/{n}/bilde')
+@using_job
+@serialized_pdf
+def image(job:str,n:int):
+    path,index=page_window(job,n)[0]
+    try:
+        with pymupdf.open(path) as doc:
+            pix=doc[index].get_pixmap(matrix=pymupdf.Matrix(2.1,2.1))
+            return Response(pix.tobytes('png'),media_type='image/png',headers={'Cache-Control':'no-store'})
+    finally:
+        pymupdf.TOOLS.store_shrink(100)
+
+@serialized_pdf
+def read_serial(path,index):
+    try:
+        return scan_file(path,index)
+    finally:
+        pymupdf.TOOLS.store_shrink(100)
+
+@app.get('/jobb/{job}/{n}/les')
+@using_job
+def extract(job:str,n:int):
+    window=page_window(job,n,scans.window_size)
+    try:
+        return scans.read(window,read_serial)
+    except Exception as exc:
+        logging.getLogger('uvicorn.error').exception('OCR feilet på side %d', n)
+        note=str(exc) if isinstance(exc,ValueError) else 'OCR kunne ikke starte eller lese siden. Se feilen i PyCharm-terminalen.'
+        return dict(post='',land='',rows=[],address='',note=note,kind='feil',review=True)
+
+@app.post('/jobb/{job}/poeng')
+@using_job
+def points(job:str,body:dict):
+    count=sum(e['count'] for e in manifest(folder_for(job)))
+    pages=body.get('pages',[])
+    if [p.get('n') for p in pages]!=list(range(1,count+1)):
+        raise ValueError('Alle PDF-sider må kontrolleres.')
+    sheets=kort.sheet_cells(pages,body.get('containers',{}),body.get('sender',''),json.loads((folder_for(job)/'ark.json').read_text(encoding='utf-8')))
+    result=[]
+    for sheet,cells in sheets.items():
+        total=kort.sheet_points(cells)
+        result.append(dict(sheet=sheet,number=str(body['containers'][sheet]).strip(),
+                           points=format(total,'f'),over=total>1000,**kort.markings(cells)))
+    scans.release(root/job)
+    return result
+
+@app.post('/jobb/{job}/excel')
+@using_job
+@serialized_pdf
+def output(job:str,body:dict):
+    count=sum(e['count'] for e in manifest(folder_for(job)))
+    pages=body.get('pages',[])
+    if [p.get('n') for p in pages]!=list(range(1,count+1)): raise ValueError('Alle PDF-sider må kontrolleres.')
+    data=kort.generate(pages,body.get('containers',{}),body.get('sender',''),json.loads((folder_for(job)/'ark.json').read_text(encoding='utf-8')))
+    key=hashlib.sha256((job+json.dumps(body,sort_keys=True,ensure_ascii=False)).encode()).hexdigest()
+    labels=', '.join(f'{s} ({v})' for s,v in body['containers'].items() if str(v).strip())
+    data=arkiv.save(key,body['sender'],labels,data)
+    scans.release(root/job)
+    return Response(data,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition':'attachment; filename=Lastekort.xlsx'})
+
+@app.get('/arkiv')
+def history(): return arkiv.listing()
+
+@app.get('/arkiv/{key}')
+def archived_file(key:str):
+    row=arkiv.fetch(key)
+    if not row: raise HTTPException(404,'Lastekortet er utløpt eller finnes ikke.')
+    stamp=datetime.fromtimestamp(row['tid']).strftime('%Y-%m-%d')
+    return Response(row['fil'],media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition':f'attachment; filename="Lastekort-{stamp}.xlsx"'})
+
+if __name__=='__main__':
+    from logging.handlers import RotatingFileHandler
+    import tempfile
+    (PRIVATE/'logs').mkdir(exist_ok=True)
+    tempfile.tempdir = str(PRIVATE/'temp')
+    handler = RotatingFileHandler(PRIVATE/'logs'/'server.log', maxBytes=2_000_000,
+                                  backupCount=3, encoding='utf-8')
+    logging.basicConfig(level=logging.INFO, handlers=[handler,logging.StreamHandler()],
+                        format='%(asctime)s %(levelname)s %(message)s')
+    if not (PRIVATE/'admin.json').is_file():
+        raise SystemExit('Create the administrator password with admin_auth.py before startup.')
+    uvicorn.run(app,host='127.0.0.1',port=8765,workers=1,access_log=False,
+                log_config=None,proxy_headers=False)
