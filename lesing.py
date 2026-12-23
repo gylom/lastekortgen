@@ -14,7 +14,7 @@ PACKAGES = {
     r'st[åa]lfat|steel drum': 'stålfat', r'st[åa]lspann|steel pail': 'Stålspann',
     r'plast(?:ikk)?fat|plastic drum': 'Plastfat', r'plastspann|plastic pail': 'plastspann',
     r'pappeske|cardboard box|fibreboard box': 'pappeske', r'IBC': 'IBC',
-    r'kanne(?:r)?|(?:st[åa]l|plast(?:ikk)?)[- ]?kanner?|jerrican': 'kanne', r'flaske': 'flaske', r'gasstank': 'Gasstank',
+    r'kanne(?:r)?|(?:st[åa]l|plast(?:ikk)?)[- ]?kanner?|(?:plastic\s+)?jerr[yi]cans?': 'kanne', r'flaske': 'flaske', r'gasstank': 'Gasstank',
 }
 
 def engine():
