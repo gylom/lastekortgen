@@ -12,7 +12,8 @@ from fastapi import HTTPException
 
 
 class JobFiles:
-    def __init__(self, root, scans, ttl=7200):
+    def __init__(self, root, scans, ttl=7200, on_discard=None):
+        self.on_discard = on_discard
         self.root = root
         self.scans = scans
         self.ttl = ttl
@@ -57,9 +58,12 @@ class JobFiles:
                     return
             self.closing.add(job)
             if self.users[job]:
+                self.scans.cancel_pending(folder)
                 return  # Siste forespørsel fjerner mappen.
             self.deleting.add(job)
         try:
+            if self.on_discard:
+                self.on_discard(job)
             self.scans.release(folder)
             shutil.rmtree(folder)
         except OSError:

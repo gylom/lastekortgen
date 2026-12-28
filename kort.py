@@ -145,8 +145,6 @@ def sheet_cells(pages,containers,sender,available=None):
             name=' '.join(str(row.get('technicalName') or '').split())
             if (row.get('nosRequired') or un in ('3077','3082')) and not name:
                 raise ValueError(f'UN {un}: Kjemisk/teknisk navn mangler. Avstem mot originalen.')
-            if (row.get('technicalNameReview') or re.search(r'\bMW\b|[<>≤≥]',name,re.I)) and row.get('technicalNameVerified') is not True:
-                raise ValueError(f'UN {un}: Kontroller kjemisk/teknisk navn og sammenligningstegn mot originalen.')
             # Different technical names must be separate rows.
             key=(un,pack.casefold(),pg,tun.upper().replace('–','-'),name)
             g=groups[sheet].setdefault(key,dict(q=0,kg=Decimal(0),pack=pack,slot=None))

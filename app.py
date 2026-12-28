@@ -31,7 +31,10 @@ from contextlib import asynccontextmanager, suppress, ExitStack
 from datetime import datetime
 import arkiv
 import kort
-from lesing import scan_file, engine
+from lesing import engine
+from pdf_worker import run_page
+from ytelse import Measurements
+from time import perf_counter
 
 @asynccontextmanager
 async def lifespan(app):
@@ -47,16 +50,28 @@ async def lifespan(app):
             except Exception:
                 logging.getLogger('uvicorn.error').exception('Feil under automatisk opprydding')
     arkiv.prune()
+    async def monitor():
+        while True:
+            try:
+                await asyncio.to_thread(measurements.sample)
+            except Exception:
+                logging.getLogger('uvicorn.error').warning('Ytelsesmåling utilgjengelig')
+            await asyncio.sleep(.5)
+    sampler = asyncio.create_task(monitor())
     task = asyncio.create_task(cleanup())
     try:
         yield
     finally:
+        sampler.cancel()
+        with suppress(asyncio.CancelledError):
+            await sampler
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
         await asyncio.to_thread(scans.close)
 
-scans = PageQueue()
+measurements = Measurements()
+scans = PageQueue(measurements)
 worker_settings_lock = RLock()
 statistics = Statistics()
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None)
@@ -65,12 +80,13 @@ if __name__ != '__mp_main__':
     (PRIVATE/'temp').mkdir(exist_ok=True)
     temp=TemporaryDirectory(prefix='lastekort-',dir=PRIVATE/'temp')
     root=Path(temp.name)
-    jobs=JobFiles(root, scans)
+    jobs=JobFiles(root, scans, on_discard=measurements.discard)
     if not kort.DB.exists(): kort.import_routes(RESOURCES/'postnummer.xlsx')
 
     with sqlite3.connect(kort.DB) as con:
         con.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
         con.execute("INSERT OR IGNORE INTO settings VALUES ('skip_local',1)")
+        con.execute("INSERT OR IGNORE INTO settings VALUES ('show_previews',1)")
         choice = con.execute("SELECT value FROM settings WHERE key='ocr_workers'").fetchone()
         if choice and type(choice[0]) is int and 1 <= choice[0] <= MAX_WORKERS:
             scans.configure(choice[0])
@@ -84,6 +100,11 @@ if __name__ != '__mp_main__':
 def skip_local():
     with sqlite3.connect(kort.DB) as con:
         return bool(con.execute("SELECT value FROM settings WHERE key='skip_local'").fetchone()[0])
+
+def show_previews():
+    with sqlite3.connect(kort.DB) as con:
+        row = con.execute("SELECT value FROM settings WHERE key='show_previews'").fetchone()
+    return row is None or bool(row[0])
 
 pdf_lock = RLock()
 
@@ -187,9 +208,12 @@ def upload(file:list[UploadFile]=File(...),sender:str=Form(''),containers:str=Fo
     local_posts=(RESOURCES/'lokalgods.txt').read_text(encoding='utf-8-sig').split()
     if not all(re.fullmatch('[0-9]{4}',post) for post in local_posts):
         raise ValueError('Lokalgodslisten må inneholde firesifrede postnumre.')
+    started=perf_counter()
     result=start(read_files(file))
-    result.update(skipLocal=skip_local(),localPosts=local_posts,routes=options['ruter'],sheets=options['ark'])
+    result.update(showPreviews=show_previews(),skipLocal=skip_local(),localPosts=local_posts,routes=options['ruter'],sheets=options['ark'])
     (root/result['id']/'ark.json').write_text(json.dumps(result['sheets']),encoding='utf-8')
+    folder=root/result['id']
+    measurements.prepare(folder,manifest(folder),perf_counter()-started,scans.workers)
     return result
 
 @app.post('/jobb/{job}/vedlegg')
@@ -200,7 +224,11 @@ def append_files(job:str,expected:int,file:list[UploadFile]=File(...)):
     entries=manifest(folder)
     if sum(e['count'] for e in entries)!=expected:
         raise HTTPException(409,'Sidetallet har endret seg. Kontroller vedleggene før nytt forsøk.')
-    return store_files(folder,read_files(file),entries)
+    started=perf_counter()
+    result=store_files(folder,read_files(file),entries)
+    if result['count'] != expected:
+        measurements.prepare(folder,manifest(folder),perf_counter()-started,scans.workers,append=True)
+    return result
 
 @app.post('/jobb/{job}/uten-vedlegg/{position}')
 @using_job
@@ -217,18 +245,22 @@ def without_attachment(job:str,position:int,expected:int):
             if i!=position:
                 with (folder/entry['file']).open('rb') as source:
                     yield entry['name'],source
+    started=perf_counter()
     result=start(kept())
     (root/result['id']/'ark.json').write_bytes((folder/'ark.json').read_bytes())
+    folder=root/result['id']
+    measurements.prepare(folder,manifest(folder),perf_counter()-started,scans.workers,
+                         previous=job,removed=(sum(e['count'] for e in entries[:position]),entries[position]['count']))
     return result
 
 @app.get('/admin/statistikk',dependencies=[Depends(admin)])
 def stats():
-    return JSONResponse(statistics.read(kort.BASE,root,scans),headers={'Cache-Control':'no-store'})
+    return JSONResponse(dict(statistics.read(kort.BASE,root,scans),performance=measurements.latest),headers={'Cache-Control':'no-store'})
 
 @app.get('/admin',dependencies=[Depends(admin)])
 def admin_info():
     with sqlite3.connect(kort.DB) as con:
-        return dict(skipLocal=skip_local(),ocr=scans.status(),ark=kort.destinations(),soner=kort.zones(),postnumre=dict(con.execute('SELECT post,zone FROM routes')))
+        return dict(showPreviews=show_previews(),skipLocal=skip_local(),ocr=scans.status(),ark=kort.destinations(),soner=kort.zones(),postnumre=dict(con.execute('SELECT post,zone FROM routes')))
 
 @app.put('/admin/ocr-workers',dependencies=[Depends(admin)])
 def set_ocr_workers(body:dict):
@@ -240,6 +272,12 @@ def set_ocr_workers(body:dict):
             con.execute("INSERT OR REPLACE INTO settings VALUES ('ocr_workers', ?)", (count,))
         scans.configure(count)
         return scans.status()
+
+@app.put('/admin/show-previews',dependencies=[Depends(admin)])
+def set_previews(enabled:bool):
+    with sqlite3.connect(kort.DB) as con:
+        con.execute("INSERT OR REPLACE INTO settings VALUES ('show_previews',?)",(int(enabled),))
+    return {'enabled':enabled}
 
 @app.put('/admin/skip-local',dependencies=[Depends(admin)])
 def set_skip_local(enabled:bool):
@@ -376,22 +414,14 @@ def page_window(job, n, limit=1):
 
 @app.get('/jobb/{job}/{n}/bilde')
 @using_job
-@serialized_pdf
-def image(job:str,n:int):
-    path,index=page_window(job,n)[0]
-    try:
-        with pymupdf.open(path) as doc:
-            pix=doc[index].get_pixmap(matrix=pymupdf.Matrix(2.1,2.1))
-            return Response(pix.tobytes('png'),media_type='image/png',headers={'Cache-Control':'no-store'})
-    finally:
-        pymupdf.TOOLS.store_shrink(100)
+def image(job:str,n:int,automatic:bool=False):
+    window=page_window(job,n)
+    image=scans.read(window,read_serial,kind='image',priority=1 if automatic else 0)
+    return Response(image,media_type='image/png',headers={'Cache-Control':'no-store'})
 
 @serialized_pdf
-def read_serial(path,index):
-    try:
-        return scan_file(path,index)
-    finally:
-        pymupdf.TOOLS.store_shrink(100)
+def read_serial(kind,path,index):
+    return run_page(kind,path,index)
 
 @app.get('/jobb/{job}/{n}/les')
 @using_job
@@ -411,12 +441,14 @@ def points(job:str,body:dict):
     pages=body.get('pages',[])
     if [p.get('n') for p in pages]!=list(range(1,count+1)):
         raise ValueError('Alle PDF-sider må kontrolleres.')
+    started=perf_counter()
     sheets=kort.sheet_cells(pages,body.get('containers',{}),body.get('sender',''),json.loads((folder_for(job)/'ark.json').read_text(encoding='utf-8')))
     result=[]
     for sheet,cells in sheets.items():
         total=kort.sheet_points(cells)
         result.append(dict(sheet=sheet,number=str(body['containers'][sheet]).strip(),
                            points=format(total,'f'),over=total>1000,**kort.markings(cells)))
+    measurements.finish(job,pages,body.get('timing'),perf_counter()-started)
     scans.release(root/job)
     return result
 

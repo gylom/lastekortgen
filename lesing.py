@@ -4,6 +4,7 @@ from base64 import b64encode
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import re
+from time import perf_counter
 
 import pymupdf
 
@@ -19,9 +20,6 @@ PACKAGES = {
 
 # Match N.O.S. in the goods description, never in the classification lines.
 NOS = re.compile(r'\bN\s*\.?\s*O\s*\.?\s*S\b\s*\.?', re.I)
-# The bundled OCR language model may read ≤ as < (and ≥ as >).
-# MW is also flagged if the comparison symbol was missed altogether.
-TECHNICAL_COMPARISON = re.compile(r'\bMW\b|[<>≤≥]', re.I)
 
 def technical_name(details, un):
     # Rejoin a name wrapped after a hyphen without inserting a space.
@@ -203,10 +201,12 @@ def parse(words,width,height):
     result['note']='Kontroller markerte felt mot originalen.' if blocks else 'Ingen sikre varelinjer funnet. Kontroller originalen.'
     return result
 
-def scan(page):
+def scan(page, times=None):
     if not engine(): raise ValueError('Språkfilen resources/tessdata/eng.traineddata mangler. Pakk ut hele programmet.')
     def at(dpi):
+        start=perf_counter()
         tp=page.get_textpage_ocr(full=True,dpi=dpi,tessdata=str(DATA))
+        if times is not None: times['ocr'] += perf_counter()-start
         return parse(tp.extractWORDS(),page.rect.width,page.rect.height)
     reads=[]
     def remember(dpi):
@@ -215,7 +215,9 @@ def scan(page):
         reads.append([row.copy() for row in result['rows']])
         return result
     result=compare_reads(remember(215),remember(275),lambda:remember(310))
+    start=perf_counter()
     recover_numbers(page,result,reads)
+    if times is not None: times['ocr'] += perf_counter()-start
     for row in result['rows']:row.pop('row_y',None)
     return result
 
@@ -315,6 +317,4 @@ def reconcile(first,second):
             for key in ('qty','pack','un','pg','tunnel','kg','pgAbsent','technicalName'):
                 if row[key]!=other[key]: row[key]=False if key=='pgAbsent' else ''
     first['review'] |= second['review']
-    for row in first['rows']:
-        row['technicalNameReview']=bool(TECHNICAL_COMPARISON.search(row.get('technicalName','')))
     return first

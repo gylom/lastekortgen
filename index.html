@@ -62,9 +62,10 @@ body{background:#edf4f8}header{background:#0c273e;border:0;padding-block:0;justi
 #adminPanel{border-top:5px solid #f36670;padding:clamp(16px,2vw,30px)}.panelHeading h2{font-size:clamp(23px,2.5vw,35px)}
 #adminTools:not([hidden]){display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px}
 #adminTools>section{margin:0;min-width:0;padding:16px;border:1px solid #c6d4de;border-radius:15px}
-#adminTools>section:nth-child(-n+3){grid-column:1/-1}#adminTools>button{justify-self:start}
+#adminTools>section:nth-child(-n+4){grid-column:1/-1}#adminTools>button{justify-self:start}
 #adminTools h2{display:flex;align-items:center;gap:10px;font-size:20px}#adminTools h2:before{content:'✎';display:grid;place-items:center;width:39px;height:39px;border-radius:10px;background:#a4e8f9;color:#0c3146;font-size:22px}
-#adminTools section:nth-child(1) h2:before{content:'⇢'}#adminTools section:nth-child(3) h2:before{content:'⌖';background:#ffe478}#adminTools section:nth-child(5) h2:before{content:'⇩'}
+#adminTools section:nth-child(1) h2:before{content:'▤';background:#ccf4e9;color:#06685a}
+#adminTools section:nth-child(2) h2:before{content:'⇢'}#adminTools section:nth-child(4) h2:before{content:'⌖';background:#ffe478}#adminTools section:nth-child(6) h2:before{content:'⇩'}
 .localPanel{display:flex;align-items:center;gap:24px}.localPanel h2,.localPanel p,.toggle{margin:0}.localPanel>div{border-left:1px solid #ccd8df;padding-left:22px;flex:1}.toggle{display:inline-flex;align-items:center;gap:8px;position:relative;cursor:pointer}.toggle input{position:absolute;width:1px;height:1px;opacity:0}.toggle span{width:46px;height:26px;background:#677984;border-radius:20px;padding:3px}.toggle span:after{content:'';display:block;background:white;width:20px;height:20px;border-radius:50%}.toggle input:checked+span{background:#007f78}.toggle input:checked+span:after{transform:translateX(20px)}.toggle input:focus-visible+span{outline:3px solid #377fa2;outline-offset:3px}.toggle b:after{content:'Av'}.toggle input:checked~b:after{content:'På'}
 #zoneMap{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}#zoneMap .adminRow{gap:7px;background:#eef5f8}#zoneMap label{flex:1}#zoneMap input{width:100%}#saveZones{margin-left:auto}.importNotice{background:#fff1ca;color:#684313;padding:8px 12px;border-radius:7px;font-size:14px}.adminRow #routeFile{max-width:235px}
 .jobBanner{padding-bottom:12px}.jobBanner h2{font-size:clamp(23px,2vw,32px)}.jobActions{margin-left:auto;align-items:flex-start;flex-wrap:wrap}.jobActions details{margin:0;padding:8px 13px;background:#f5f8fa}.jobActions details[open]{max-width:min(450px,100%)}
@@ -134,7 +135,6 @@ body{background:#edf4f8}header{background:#0c273e;border:0;padding-block:0;justi
 @media(max-width:1080px){#adminTools .workerPanel{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:705px){.workerControl{grid-template-columns:minmax(0,1fr)}#workerChoice{grid-template-columns:repeat(5,minmax(0,1fr))}#workerChoice span{min-width:0}}
 fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{width:100%;min-width:0;font:inherit;font-weight:450;border:1px solid #b6c6d2;border-radius:7px;padding:8px 11px;resize:vertical;color:var(--ink)}
-fieldset.line .technical-review{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#403c32;background:#fff7e2;border-radius:6px;padding:8px 10px}.technical-review span,.technical-review label{flex:1 1 100%;font-size:13px}.technical-review label{display:flex;align-items:center;gap:6px;margin:0}.technical-review label input{width:auto}.technical-review button{padding:4px 9px}
 </style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
 <div id="notice" role="alert"></div>
 
@@ -194,10 +194,15 @@ fieldset.line .technical-review{grid-column:1/-1;display:flex;flex-wrap:wrap;ali
    <small>OCR-prosessene avsluttes når skanningen er ferdig og ingen andre trenger dem. PDF-kopiene slettes når jobben avsluttes eller etter to timer uten kontakt.</small>
   </article>
  </div>
+ <h2>Ytelsesstatistikk</h2><p id="perfStamp" class="small"></p>
+ <div class="statsDetails" id="perfResults"></div>
  <p class="statsFoot">Oppdateres hvert 5. sekund mens fanen er synlig. RAM er summen av prosessenes arbeidssett. Delt minne kan telles flere ganger.</p>
 </div>
-<div id="adminTools" hidden><section class="localPanel"><h2>Hopp over lokalgods</h2><label class="toggle"><input id="skipLocal" type="checkbox" role="switch" aria-label="Hopp over lokalgods"><span></span><b></b></label><div><p>I automatisk modus utelates norske ADR-sider med mottakerpostnummer i lokalgodslisten når de mangler destinasjon og ingen avstemming kreves. Andre ukjente postnumre må du ta stilling til.</p><small id="settingState" role="status"></small></div></section><section class="workerPanel">
- <div><h2 id="workerHeading">OCR-prosesser</h2><p id="workerHelp">Velg hvor mange sider serveren kan lese samtidig på tvers av alle jobber. Flere prosesser kan gi raskere skanning og bruker mer CPU og minne.</p></div>
+<div id="adminTools" hidden><section class="localPanel">
+<h2>Vis alle sider under automatisk skanning</h2>
+<label class="toggle"><input id="showPreviews" type="checkbox" role="switch" checked aria-label="Vis alle sider under automatisk skanning"><span></span><b></b></label>
+<div><p>Slå av for å vise bare sider som krever kontroll. Du kan alltid åpne en side etterpå. Manuell viser alle sider.</p><small id="previewState" role="status"></small></div></section><section class="localPanel"><h2>Hopp over lokalgods</h2><label class="toggle"><input id="skipLocal" type="checkbox" role="switch" aria-label="Hopp over lokalgods"><span></span><b></b></label><div><p>I automatisk modus utelates norske ADR-sider med mottakerpostnummer i lokalgodslisten når de mangler destinasjon og ingen avstemming kreves. Andre ukjente postnumre må du ta stilling til.</p><small id="settingState" role="status"></small></div></section><section class="workerPanel">
+ <div><h2 id="workerHeading">OCR-prosesser</h2><p id="workerHelp">OCR og forhåndsvisninger deler denne grensen på tvers av alle jobber. Flere prosesser kan gi raskere skanning og bruker mer CPU og minne.</p></div>
  <div class="workerControl"><fieldset id="workerChoice" aria-labelledby="workerHeading" aria-describedby="workerHelp"><label><input id="ocrWorker1" class="srOnly" type="radio" name="workers" value="1"><span>1</span></label><label><input id="ocrWorker2" class="srOnly" type="radio" name="workers" value="2"><span>2</span></label><label><input id="ocrWorker3" class="srOnly" type="radio" name="workers" value="3"><span>3</span></label><label><input id="ocrWorker4" class="srOnly" type="radio" name="workers" value="4"><span>4</span></label><label><input id="ocrWorker5" class="srOnly" type="radio" name="workers" value="5"><span>5</span></label><label><input id="ocrWorker6" class="srOnly" type="radio" name="workers" value="6"><span>6</span></label><label><input id="ocrWorker7" class="srOnly" type="radio" name="workers" value="7"><span>7</span></label><label><input id="ocrWorker8" class="srOnly" type="radio" name="workers" value="8"><span>8</span></label><label><input id="ocrWorker9" class="srOnly" type="radio" name="workers" value="9"><span>9</span></label><label><input id="ocrWorker10" class="srOnly" type="radio" name="workers" value="10"><span>10</span></label></fieldset>
  <button id="saveWorkers" class="primary" disabled>Lagre antall</button>
  <small id="workerState" role="status"></small></div>
@@ -210,7 +215,7 @@ fieldset.line .technical-review{grid-column:1/-1;display:flex;flex-wrap:wrap;ali
 <p id="preflight" class="small" role="status"></p><h3><b class="step mint">3</b> Vedlegg</h3><div id="drop"><strong>Dra PDF-filer hit</strong><span>eller velg filer fra datamaskinen</span><input type="file" accept=".pdf" multiple hidden id="filePicker"><button id="moreFiles">Velg filer</button></div><div id="uploads"></div><div class="startRow"><small id="engine"></small><button id="start" class="primary" disabled>Start behandling →</button></div></section>
 <div id="work" hidden><section id="reviewHead"><div class="jobBanner"><h2 id="jobHeading">Kontroller lastekort</h2><img class="panelTruck" src="/bilder/transport.webp" alt=""><div class="jobActions"><button id="toggleSetup">Vis registrering</button><details><summary id="attachmentSummary">Vedlegg</summary><ol id="attachmentList"></ol><label>Flere PDF-er til denne jobben<input id="appendInput" type="file" multiple accept=".pdf"></label><button id="append">Legg til i lastekortet</button></details></div></div>
 
-<button id="backSummary" hidden>Tilbake til ferdigoversikten</button><div id="navigation"><button id="prev">Forrige</button><select aria-label="Velg side" id="nav"></select><button id="next">Neste</button><button id="checkPage" hidden>Vis valgt side</button><span id="status" role="status"></span><b id="overCount"></b><span class="meter"><progress id="progress" aria-label="Behandlede sider"></progress><strong id="percent">0 %</strong></span></div><div class="skips"><p id="skipInfo" role="status" aria-live="polite" hidden></p><button id="skipPages" hidden>Vis sider</button></div><div id="skippedList" hidden></div></section>
+<button id="cancelScan" hidden>Avbryt skanning</button><button id="backSummary" hidden>Tilbake til ferdigoversikten</button><div id="navigation"><button id="prev">Forrige</button><select aria-label="Velg side" id="nav"></select><button id="next">Neste</button><button id="checkPage" hidden>Vis valgt side</button><span id="status" role="status"></span><b id="overCount"></b><span class="meter"><progress id="progress" aria-label="Behandlede sider"></progress><strong id="percent">0 %</strong></span></div><div class="skips"><p id="skipInfo" role="status" aria-live="polite" hidden></p><button id="skipPages" hidden>Vis sider</button></div><div id="skippedList" hidden></div></section>
 <section id="complete" hidden><p id="scanned"></p><h3>Poeng og merking per destinasjon</h3><p class="small">Plukkliste fra lastekortets varebetegnelser og faresedler. Antall gjelder én container ved merking. Avstem mot transportdokumentet.</p><div id="points" role="status"></div></section><div class="grid" id="reader"><article class="document"><div class="docTools"><h2>Originalside</h2><div><button aria-label="Zoom ut" id="zoomOut">−</button><select id="scale" aria-label="Forstørrelse"><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option><option value="3">300 %</option></select><button id="zoomIn" aria-label="Zoom inn">＋</button></div></div><div class="paperScroll" id="paperScroll"><a id="zoom" target="_blank" rel="noopener"><span id="scanFrame"><img id="preview" class="preview" alt="Skannet PDF-side"><span id="overlay" aria-hidden="true"></span></span></a></div><small>Hold pekeren over bildet for å zoome. Klikk for full størrelse.</small></article>
 <article id="form"><h2 id="title"></h2><p id="sourcePage" class="small"></p><p id="note" class="small"></p><div class="recipient"><h3>Mottaker og plassering</h3><div class="recFields"><label>Mottakerens postnummer<input id="post" autocomplete="postal-code"></label><label>Mottakerland<input id="land" placeholder="F.eks. NORWAY"></label><label>Plassering<select id="dest"></select></label><label id="unitLabel" hidden><span id="unitName"></span><input id="pageUnit" autocomplete="off" placeholder="Skriv nummer"></label><button id="moveToggle">Flytt sider</button></div><div id="warn"></div><div id="choose"><button id="local">Ja, lokalt gods</button> <button id="nonlocal">Nei, velg ark</button></div><p id="proposal"></p><details id="move"><summary>Flytt hele siden eller flere sider</summary>
 <label>Flytt til ark<select id="moveTo"></select></label>
@@ -301,6 +306,7 @@ function releaseJob(id){
  fetch(url,{method:'POST',keepalive:true}).catch(()=>{})
 }
 function forgetJob(){
+ cancelNavigation();session=null;
  releaseJob(job?.id);
  job=null;pages=[];rules=[];index=0;inspecting=false;++summaryRevision;selectedFiles=[];
  $('preview').removeAttribute('src');$('zoom').removeAttribute('href');
@@ -317,7 +323,7 @@ function keepActive(){
  }).catch(()=>{})
 }
 for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,keepActive,{passive:true});
-window.addEventListener('pagehide',event=>{stopStats();if(!event.persisted)releaseJob(job?.id)});
+window.addEventListener('pagehide',event=>{stopStats();if(!event.persisted){cancelNavigation();releaseJob(job?.id)}});
 window.addEventListener('pageshow',()=>{if(statsVisible())pollStats()});
 action('resetJob',async()=>{
  if(busy||!confirm('Nullstille registreringen og starte et tomt lastekort?'))return;
@@ -340,7 +346,7 @@ action('checkPage',()=>openPage(Number($('nav').value)));
 function exportData(){
  return {sender:$('sender').value,containers:containerValues(),pages:pages.map(p=>({
    n:p.n,dest:p.dest,excluded:p.excluded,approved:p.approved,review:p.review,reviewed:p.reviewed,
-   post:p.post,land:p.land,rows:p.rows.map(({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired,technicalNameReview,technicalNameVerified})=>({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired,technicalNameReview,technicalNameVerified}))
+   post:p.post,land:p.land,rows:p.rows.map(({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired})=>({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired}))
   }))};
 }
 function updateCompletion(ready){
@@ -358,7 +364,7 @@ function updateCompletion(ready){
  $('scanned').textContent=pages.length+' av '+pages.length+' sider behandlet · '+pages.filter(p=>p.excluded||omitted(p)).length+' utelatt';
  $('points').textContent='Henter poeng …';
  async function load(){
-  const payload=exportData();
+  const payload=exportData();payload.timing=timing();
   const rows=await(await api('/jobb/'+job.id+'/poeng',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
   if(revision!==summaryRevision)return;
   const table=el('table'),head=table.createTHead().insertRow();
@@ -396,34 +402,118 @@ function refresh(){showSkips();const n=pages.filter(done).length;$('status').tex
  $('summary').textContent=ready?'Alle sider er behandlet.':$('status').textContent}
 function dirty(){pages[index].autoSkipped=false;pages[index].edited=true;pages[index].approved=false;pages[index].excluded=false;refresh();mark()}
 function hints(){const p=pages[index];$('proposal').textContent='Foreslått ark: '+(routed(p).sheet||'Velg manuelt');const unknown=/^\d{4}$/.test(p.post.trim())&&['NORWAY','NORGE','NO','N'].includes(p.land.trim().toUpperCase())&&!config.ruter[p.post.trim()];$('warn').textContent=unknown?'Postnummer '+(p.post||'(mangler)')+' har ingen destinasjon. Er dette lokalt gods, eller vil du velge ark?':'';$('choose').hidden=!unknown||!!p.dest}
-function controls(disabled){for(const id of ['prev','next','nav','start','append','moreFiles','import','autoTab','manualTab','savedTab'])$(id).disabled=disabled;$('form').inert=disabled;updateStart()}
+function controls(disabled){for(const id of ['prev','next','nav','backSummary','checkPage','start','append','moreFiles','import','autoTab','manualTab','savedTab'])$(id).disabled=disabled;$('form').inert=disabled;$('new').inert=disabled;updateStart()}
+const pageDelay=100;
+let session=null, navigation=null, showPreviews=true;
+function startClock(started){
+ session={started,pauses:0,waiting:null,manual:new Set(),validation:0,delay:0,finished:null}
+}
+function resumeClock(){
+ if(session?.waiting!=null){session.pauses+=performance.now()-session.waiting;session.waiting=null}
+}
+function timing(){
+ if(!session)return;
+ if(!session.finished){
+  resumeClock();
+  session.finished={elapsed:(performance.now()-session.started)/1000,pause:session.pauses/1000,
+   manual:session.manual.size,manualMode:manual,validation:session.validation/1000,delay:session.delay/1000}
+ }
+ return session.finished
+}
+function extendClock(){
+ if(!session)return;
+ if(session.finished)session.pauses+=performance.now()-session.started-session.finished.elapsed*1000;
+ session.finished=null
+}
+function cancelNavigation(){
+ if(!navigation)return;
+ const old=navigation;navigation=null;
+ old.abort();busy=false;controls(false);$('cancelScan').hidden=true
+}
+action('cancelScan',()=>{
+ if(navigation&&confirm('Avslutte skanningen og fjerne gjeldende jobb?'))forgetJob()
+});
+function requestPicture(path,signal,automatic){
+ const image=new Image();
+ image.className='preview';image.alt='Skannet PDF-side';
+ const cancel=()=>image.removeAttribute('src');
+ signal.addEventListener('abort',cancel,{once:true});
+ image.src=path+'/bilde'+(automatic?'?automatic=true':'');
+ // Resolve failures immediately even if OCR has not finished yet.
+ return image.decode().then(()=>image,()=>null).finally(()=>signal.removeEventListener('abort',cancel))
+}
 async function openPage(i,advance=false){
- if(i<0||i>=pages.length||busy)return;inspecting=!advance;busy=true;controls(true);$('reader').hidden=false;$('complete').hidden=true;
- try{while(true){index=i;$('work').classList.remove('finished');$('jobHeading').textContent='Kontroller lastekort';$('overCount').hidden=true;$('skippedList').hidden=true;$('skipPages').hidden=true;$('scale').selectedIndex=0;applyZoom();$('form').classList.add('reading');selectedRow=-1;$('overlay').replaceChildren();$('sourcePage').textContent=sourceLabel(i);$('nav').value=i;$('title').textContent='Side '+(i+1)+' av '+pages.length;$('note').textContent='Laster sidebildet …';
- const preview=$('preview');preview.style.visibility='hidden';
- preview.src=$('zoom').href='/jobb/'+job.id+'/'+(i+1)+'/bilde';
- try{await preview.decode()}catch{throw Error('Kunne ikke vise side '+(i+1)+'. Velg siden på nytt for å prøve igjen.')}
- preview.style.visibility='visible';$('note').textContent='Leser siden …';
- if(!pages[i]){const p=await(await api('/jobb/'+job.id+'/'+(i+1)+'/les')).json();p.n=i+1;p.approved=false;
- const related=p.reference&&pages.find(other=>other?.reference===p.reference);
- if(related){p.review=true;p.note='Samme sendingsreferanse '+p.reference+' på side '+related.n+'. Kontroller om dette er en fortsettelse eller en kopi før godkjenning.'}
- const route=routed(p);p.dest=route.sheet;
- if(shouldSkipLocal(p)){
-   p.dest='Lokalt';p.approved=true;
+ if(i<0||i>=pages.length||busy||!job)return;
+ const id=job.id, token=navigation=new AbortController(),signal=token.signal;
+ const active=()=>navigation===token&&job?.id===id&&!signal.aborted;
+ const automatic=!manual&&advance;
+ let nextImage=null;
+ resumeClock();
+ inspecting=!advance;busy=true;controls(true);$('reader').hidden=false;$('complete').hidden=true;
+ $('cancelScan').hidden=false;
+ try{
+  while(active()){
+   index=i;$('work').classList.remove('finished');$('jobHeading').textContent='Kontroller lastekort';
+   $('overCount').hidden=true;$('skippedList').hidden=true;$('skipPages').hidden=true;
+   $('scale').selectedIndex=0;applyZoom();$('form').classList.add('reading');selectedRow=-1;
+   $('overlay').replaceChildren();$('sourcePage').textContent=sourceLabel(i);$('nav').value=i;
+   $('title').textContent='Side '+(i+1)+' av '+pages.length;$('note').textContent='Leser siden …';
+   $('preview').style.visibility='hidden';$('zoom').removeAttribute('href');
+   const path='/jobb/'+id+'/'+(i+1), fresh=!pages[i];
+   let image=nextImage?.page===i?nextImage.promise:
+    (!automatic||showPreviews)?requestPicture(path,signal,automatic):null;
+   nextImage=null;
+   const pageIndex=i;
+   const showPicture=decoded=>{
+    if(decoded&&active()&&index===pageIndex){
+     decoded.id='preview';$('preview').replaceWith(decoded);$('zoom').href=path+'/bilde'
+    }
+    return decoded
+   };
+   if(image)image=image.then(showPicture);
+   const reading=fresh?api(path+'/les',{signal}).then(r=>r.json()):Promise.resolve(pages[i]);
+   const current=await reading;
+   if(!active())return;
+   const started=performance.now();
+   if(fresh){
+    current.n=i+1;current.approved=false;
+    const related=current.reference&&pages.find(other=>other?.reference===current.reference);
+    if(related){current.review=true;current.note='Samme sendingsreferanse '+current.reference+' på side '+related.n+'. Kontroller om dette er en fortsettelse eller en kopi før godkjenning.'}
+    current.dest=routed(current).sheet;
+    if(shouldSkipLocal(current)){current.dest='Lokalt';current.approved=true}
+    if(!manual&&skipWaybill(current)){current.excluded=true;current.autoSkipped=true;current.dest='Uten varelinjer'}
+   }
+   const approve=automatic&&!current.edited&&!done(current)&&!omitted(current)&&!issues(current).length;
+   const needsInput=!approve&&!done(current);
+   if(session)session.validation+=performance.now()-started;
+   if(!image&&needsInput)image=requestPicture(path,signal,false).then(showPicture);
+   // At most one in-flight handoff, only once validation says we will advance.
+   // No image is retained for back navigation.
+   if(automatic&&showPreviews&&!needsInput){
+    const next=pages.findIndex((p,n)=>n!==i&&!done(p));
+    if(next>=0)nextImage={page:next,promise:requestPicture('/jobb/'+id+'/'+(next+1),signal,true)}
+   }
+   if(image){
+    const decoded=await image;
+    if(!active())return;
+    if(!decoded)throw Error('Kunne ikke vise side '+(i+1)+'. Velg siden på nytt for å prøve igjen.');
+   }
+   if(approve)current.approved=true;
+   pages[i]=current;
+   if(needsInput&&session){session.manual.add(i);session.waiting=performance.now()}
+   if(image)render();else refresh();
+   if(!automatic||!done(current))break;
+   const pending=pages.findIndex(p=>!done(p));if(pending<0)break;
+   if(session)session.delay+=pageDelay;
+   await new Promise(resolve=>setTimeout(resolve,pageDelay));i=pending
+  }
+ }catch(e){
+  if(active()){$('note').textContent='Kunne ikke vise siden. Velg siden på nytt.';throw e}
+ }finally{
+  if(active()){
+   navigation=null;token.abort();busy=false;controls(false);$('cancelScan').hidden=true;lockNavigation()
+  }
  }
- if(!manual && skipWaybill(p)){
-   p.excluded=true;p.autoSkipped=true;p.dest='Uten varelinjer'
- }
- pages[i]=p}
- const current=pages[i];
- if(!manual&&advance&&!current.edited&&!done(current)&&!omitted(current)&&!issues(current).length)current.approved=true;
- render();
- if(manual||!advance||!done(current))break;
- const pending=pages.findIndex(p=>!done(p));if(pending<0)break;
- // Give the browser a paint and a readable interval before swapping the original.
- await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,800)));i=pending;
- }}
- finally{busy=false;controls(false);$('prev').disabled=i===0;$('next').disabled=i===pages.length-1;lockNavigation()}
 }
 function render(){$('form').classList.remove('reading');const p=pages[index];$('sourcePage').textContent=sourceLabel(index);$('moveMsg').textContent='';$('moveTo').value='';$('note').textContent=p.note;$('post').value=p.post;$('land').value=p.land;$('dest').value=p.dest;$('proposal').textContent='Foreslått ark: '+(routed(p).sheet||'Velg manuelt');hints();drawLines();refresh();mark()}
 let selectedRow=-1;
@@ -443,7 +533,6 @@ function showBoxes(){
    }
  })
 }
-function needsTechnicalNameReview(r){return !!r.technicalNameReview||/\bMW\b|[<>≤≥]/i.test(r.technicalName||'')}
 function drawLines(){const p=pages[index],box=$('items');box.replaceChildren();$('add').hidden=omitted(p);if(omitted(p)){box.textContent=p.dest==='Lokalt'?'Lokalt gods holdes utenfor destinasjonsarkene.':'Denne siden holdes utenfor lastekortet.';return}
  const errors=issues(p),bad=new Set(errors.map(e=>e.id.split('-')[0]));
  p.rows.forEach((r,i)=>{const wrapper=el('details'),top=el('summary'),tag=el('b'),brief=el('span'),group=el('fieldset');
@@ -461,23 +550,6 @@ function drawLines(){const p=pages[index],box=$('items');box.replaceChildren();$
    img.alt='Utsnitt fra originalen: '+label;img.className='source-number';l.append(img)
  }
  group.append(l);
- if(k==='technicalName'){
-   const tools=el('div'), prompt=el('span'), verify=el('label'), check=el('input');
-   tools.className='technical-review';prompt.textContent='OCR kan forveksle < og ≤, eller > og ≥. Kontroller tegnene mot originalen.';
-   check.type='checkbox';check.dataset.key='technicalNameVerified';check.dataset.row=i;
-   verify.append(check,document.createTextNode(' Jeg har kontrollert hele det kjemiske/tekniske navnet mot originalen.'));
-   check.onchange=()=>{r.technicalNameVerified=check.checked;dirty()};
-   tools.append(prompt,verify);
-   for(const symbol of ['≤','≥']){
-     const insert=el('button');insert.type='button';insert.textContent='Sett inn '+symbol;
-     insert.onclick=()=>{field.setRangeText(symbol,field.selectionStart,field.selectionEnd,'end');field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()};
-     tools.append(insert)
-   }
-   function syncReview(){tools.hidden=!needsTechnicalNameReview(r);check.checked=!!r.technicalNameVerified}
-   const previous=field.oninput;
-   field.oninput=()=>{r.technicalNameVerified=false;if(/\bMW\b|[<>≤≥]/i.test(field.value))r.technicalNameReview=true;previous();syncReview()};
-   group.append(tools);syncReview()
- }
  }
  const b=el('button');b.textContent='Fjern linje';b.onclick=()=>{p.rows.splice(i,1);dirty();drawLines();mark()};group.append(b);box.append(wrapper)})}
 function issues(p){
@@ -493,7 +565,6 @@ function issues(p){
    field(!/^[1-9]\d*$/.test(r.qty),'qty','antall');
    field(!r.pack.trim(),'pack','emballasje');field(!/^\d{4}$/.test(r.un),'un','UN-nummer');
    field((r.nosRequired||['3077','3082'].includes(r.un))&&!(r.technicalName||'').trim(),'technicalName','kjemisk/teknisk navn fra originalen');
-   field(needsTechnicalNameReview(r)&&!r.technicalNameVerified,'technicalNameVerified','kontroller kjemisk/teknisk navn og sammenligningstegn mot originalen');
    field(!['1','2','3'].includes(r.pg)&&!r.pgAbsent,'pg','emballasjegruppe (velg Ingen hvis den mangler på originalen)');
    field(!/^([A-E](\/[A-E])?|[-–])$/i.test(r.tunnel),'tunnel','tunnelkategori (bruk – hvis ingen)');
    field(!/^\d+([.,]\d+)?$/.test(r.kg)||Number(r.kg.replace(',','.'))<=0,'kg','bruttovekt');
@@ -542,9 +613,9 @@ function lockNavigation(){
  for(const [i,opt] of Array.from($('nav').options).entries())opt.disabled=!canVisit(i);
 }
 async function begin(){if(busy)return;const sender=$('sender').value.trim(),containers=containerValues();if(!sender||!Object.values(containers).some(Boolean)){updateStart();return}if(job&&!confirm('Åpne ny jobb og avslutte gjeldende registrering?'))return;const form=new FormData();for(const file of selectedFiles)form.append('file',file);if(!selectedFiles.length)throw Error('Velg minst én PDF.');form.append('sender',sender);form.append('containers',JSON.stringify(containers));
- const previous=job?.id;
+ const previous=job?.id,started=performance.now();
  busy=true;controls(true);try{job=await(await api('/pdf',{method:'POST',body:form})).json();
- releaseJob(previous);selectedFiles=[];renderFiles();lastContact=Date.now();++summaryRevision}finally{busy=false;controls(false)}
+ startClock(started);showPreviews=job.showPreviews!==false;releaseJob(previous);selectedFiles=[];renderFiles();lastContact=Date.now();++summaryRevision}finally{busy=false;controls(false)}
  config.ark=job.sheets;syncUnits();config.ruter=job.routes;jobSkipLocal=job.skipLocal;localPosts=new Set(job.localPosts);renderAttachments();rules=[];$('moveTo').replaceChildren();option($('moveTo'),'','Velg nytt ark');for(const s of config.ark)option($('moveTo'),s,s);pages=Array(job.count).fill(null);$('nav').replaceChildren();pages.forEach((_,i)=>option($('nav'),i,'Side '+(i+1)));$('dest').replaceChildren();option($('dest'),'','Velg plassering');for(const d of [...config.ark,'Lokalt','Uten varelinjer'])option($('dest'),d,d);$('work').hidden=false;setSetup(false);refresh();$('navigation').scrollIntoView({block:'start'});await openPage(0,true)}
 function renderAttachments(){
  const list=$('attachmentList');list.replaceChildren();
@@ -567,6 +638,8 @@ async function removeAttachment(i){
  try{
   const oldId=job.id;
   job=await(await api('/jobb/'+oldId+'/uten-vedlegg/'+i+'?expected='+pages.length,{method:'POST'})).json();
+  extendClock();
+  if(session)session.manual=new Set([...session.manual].filter(n=>n<offset||n>=offset+file.count).map(n=>n<offset?n:n-file.count));
   releaseJob(oldId);
   pages.splice(offset,file.count);pages.forEach((p,j)=>{if(p)p.n=j+1});
   $('nav').replaceChildren();pages.forEach((_,j)=>option($('nav'),j,'Side '+(j+1)));renderAttachments();inspecting=false;refresh()
@@ -606,6 +679,7 @@ action('append',async()=>{
  if(!form.has('file'))throw Error('Velg minst én PDF å legge til.');
  const previous=pages.length;busy=true;controls(true);
  try{job=await(await api('/jobb/'+job.id+'/vedlegg?expected='+previous,{method:'POST',body:form})).json();
+ if(job.count!==previous)extendClock();
  for(let i=previous;i<job.count;i++){pages.push(null);option($('nav'),i,'Side '+(i+1))}
  $('appendInput').value='';renderAttachments();refresh()
  }finally{busy=false;controls(false);lockNavigation()}
@@ -635,13 +709,14 @@ action('moveBtn',()=>{
  render();$('moveMsg').textContent=scope==='page'?'Alle varelinjene på denne siden er flyttet til '+to+'.':'Omruting til '+to+' gjelder denne jobben. Berørte sider må godkjennes.';
  function routedBefore(p){let sheet=destination(p);for(const r of rules.slice(0,-1))if(matchesMove(p,sheet,r))sheet=r.to;return sheet}
 });
-action('add',()=>{pages[index].rows.push({qty:'',pack:'',un:'',pg:'',tunnel:'',kg:'',slot:'',technicalName:'',nosRequired:false,technicalNameReview:false,technicalNameVerified:false});dirty();drawLines();mark()});
+action('add',()=>{pages[index].rows.push({qty:'',pack:'',un:'',pg:'',tunnel:'',kg:'',slot:'',technicalName:'',nosRequired:false});dirty();drawLines();mark()});
 async function finishPage(skip){
+ if(busy)return;
  inspecting=false;
  const p=pages[index];
  if(skip){p.excluded=true;p.approved=false}
  else{p.excluded=false;const errors=issues(p);if(errors.length){render();if(errors[0].id==='pageUnit')$('pageUnit').focus();throw Error(errors[0].msg)}p.approved=true}
- render();const pending=pages.findIndex(v=>!done(v));if(pending>=0)await openPage(pending,true);if(pages.every(done))$('export').focus({preventScroll:true})
+ resumeClock();render();const pending=pages.findIndex(v=>!done(v));if(pending>=0)await openPage(pending,true);if(pages.every(done))$('export').focus({preventScroll:true})
 }
 $('review').onchange=()=>{pages[index].reviewed=$('review').checked;dirty()};
 action('exclude',()=>finishPage(true));action('approve',()=>finishPage(false));
@@ -659,7 +734,41 @@ function bytes(value){
  let i=0;while(value>=1024&&i<units.length-1){value/=1024;i++}
  return numbers.format(value)+' '+units[i]
 }
+function displayPerformance(d){
+ const box=$('perfResults');box.replaceChildren();
+ $('perfStamp').textContent=d?'Siste fullførte skanning · '+(d.manualMode?'Manuell':'Automatikk')+' · '+new Date(d.completed).toLocaleString('nb-NO',{timeZone:'Europe/Oslo'}):'Ingen skanning er fullført siden siste omstart.';
+ if(!d)return;
+ const time=n=>n==null?'–':n.toLocaleString('nb-NO',{maximumFractionDigits:3})+' s';
+ function section(name,items,note){
+  const panel=el('article'),title=el('h3'),list=el('dl'),footer=el('small');
+  title.textContent=name;footer.textContent=note;list.className='statLines';
+  for(const [key,value] of items){
+   const line=el('div'),k=el('dt'),v=el('dd');
+   k.textContent=key;v.textContent=value;line.append(k,v);list.append(line)
+  }
+  panel.append(title,list,footer);box.append(panel)
+ }
+ section('Sider og kapasitet',[
+  ['PDF-sider',d.pages],['Behandlet og tatt med',d.processed],['Utelatt',d.skipped],
+  ['Krevde manuell kontroll',d.manual],['Aktive OCR-prosesser på det meste',d.activeWorkers],
+  ['Prosessgrense',d.workers]],'En kontrollert side kan være tatt med eller utelatt.');
+ section('Faktisk medgått tid',[
+  ['Totalt med manuell kontroll',time(d.elapsed)],['Automatisk behandling',time(d.automatic)],
+  ['Tid til manuell kontroll',time(d.pause)],['Klargjøring av PDF',time(d.preparation)],
+  ['Programmerte pauser',time(d.delay)]],'Fra opplasting til alle sider er behandlet. Klargjøring og pauser inngår i automatisk tid. Excel-eksport kommer i tillegg.');
+ section('Samlet arbeidstid',[
+  ['OCR og tallkontroll',time(d.ocr)],['Generering av forhåndsvisninger',time(d.previews)],
+  ['Datauttrekk og validering',time(d.extraction)],['Snitt per OCR-lesing ('+d.reads+')',time(d.avgOcr)],
+  ['Snitt per forhåndsvisning ('+d.renders+')',time(d.avgPreview)],
+  ['Tregeste side',d.slowPage?'Side '+d.slowPage+' · '+time(d.slowTime):'–']],
+  'Arbeidstid summeres på tvers av prosesser og kan overstige medgått tid. Tregeste side er målt i samlet prosessarbeid.');
+ section('Høyeste målte ressursbruk',[
+  ['CPU',d.cpu==null?'–':numbers.format(d.cpu)+' %'],['RAM',d.ram==null?'–':bytes(d.ram)]],
+  'Målt omtrent hvert halve sekund for hele Lastekort med underprosesser. Samtidige brukere kan påvirke målingene. Delt minne kan telles flere ganger.')
+}
+
 function showStats(d){
+ displayPerformance(d.performance);
  const text=(key,value)=>$(key).textContent=value;
  const percent=n=>numbers.format(n)+' %';
  const meter=(key,n)=>{
@@ -752,6 +861,7 @@ async function loadAdmin(){
   row.append(label,save,del);map.append(row)
  }
  setWorkerChoice(data.ocr);
+ $('showPreviews').checked=data.showPreviews!==false;$('previewState').textContent='Gjelder fra neste jobb.';
  $('skipLocal').checked=data.skipLocal;$('settingState').textContent='Gjelder fra neste jobb.';
  $('editZone').replaceChildren();option($('editZone'),'','Velg sone');
  for(const [z,name] of Object.entries(data.soner))option($('editZone'),z,z+' · '+name);
@@ -785,6 +895,12 @@ action('saveWorkers',async()=>{
  }catch(e){$('saveWorkers').disabled=false;throw e}
  finally{$('workerChoice').disabled=false}
 });
+$('showPreviews').onchange=async e=>{
+ const box=e.target,enabled=box.checked;box.disabled=true;
+ try{await adminRequest('/admin/show-previews?enabled='+enabled,{method:'PUT'});$('previewState').textContent='Lagret · '+(enabled?'På':'Av')+' fra neste jobb.'}
+ catch(err){box.checked=!enabled;$('previewState').textContent=err.message}
+ finally{box.disabled=false}
+};
 $('skipLocal').onchange=async e=>{
  const box=e.target,enabled=box.checked;box.disabled=true;
  try{await adminRequest('/admin/skip-local?enabled='+enabled,{method:'PUT'});$('settingState').textContent='Lagret · '+(enabled?'På':'Av')+' fra neste jobb.'}

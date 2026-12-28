@@ -2,13 +2,13 @@
 import logging
 import os
 from collections import Counter
-from concurrent.futures import CancelledError, ProcessPoolExecutor
+from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from multiprocessing import get_context
-from threading import Lock
+from threading import Condition
 from time import monotonic
 
-from lesing import scan_file
+from pdf_worker import run_page
 
 MAX_WORKERS = 10
 
@@ -22,14 +22,21 @@ def worker_count():
 
 
 class PageQueue:
-    def __init__(self):
-        self.workers = worker_count()
-        self.configured = self.workers
+    """One global CPU budget. Only dispatch work when a process is free.
+
+    Priorities: requested OCR / operator image, automatic preview,
+    then speculative OCR read-ahead. FIFO within each class. Only OCR is retained.
+    """
+    def __init__(self, metrics=None):
+        self.metrics = metrics
+        self.workers = self.configured = worker_count()
         self.failed = False
         self.pool = None
-        self.lock = Lock()
-        self.pending = {}
+        self.lock = Condition()
+        self.pending = {}   # OCR only, keyed by immutable path and page
         self.readers = Counter()
+        self.waiting = {}   # result future -> (priority, kind, path, index)
+        self.running = {}
         self.last_read = monotonic()
 
     def configure(self, count):
@@ -41,85 +48,125 @@ class PageQueue:
             self._apply_if_safe()
 
     def _apply_if_safe(self):
-        # Bytt aldri prosessgruppe mens en side fortsatt behandles.
-        if (self.workers != self.configured and not self.failed
-                and not self.readers and not self.pending):
+        if (self.workers != self.configured and not self.failed and
+                not self.readers and not self.pending and not self.running):
             self._stop_locked()
 
     @property
     def window_size(self):
-        return self.workers + 1 if self.workers > 1 else 1
+        return self.workers * 2 if self.workers > 1 else 1
 
-    def _submit(self, window):
+    def _pump(self):
+        # Called under the condition lock. Do not fill the executor's FIFO
+        # with speculative work that would block newly requested pages.
+        while self.waiting and len(self.running) < self.workers and not self.failed:
+            images = sum(t[1] == 'image' for t in self.running.values())
+            cap = min(2, max(1, self.workers - 1))
+            candidates = (f for f,t in self.waiting.items()
+                          if t[1] == 'ocr' or images < cap)
+            target = min(candidates, key=lambda f:self.waiting[f][0], default=None)
+            if target is None:
+                return
+            task = self.waiting.pop(target)
+            try:
+                if self.pool is None:
+                    self.pool = ProcessPoolExecutor(max_workers=self.workers,
+                                                    mp_context=get_context('spawn'))
+                worker = self.pool.submit(run_page, *task[1:])
+            except (OSError, RuntimeError) as exc:
+                self._disable()
+                target.set_exception(BrokenProcessPool(str(exc)))
+                return
+            self.running[target] = task
+            worker.add_done_callback(lambda f, dest=target: self._complete(dest, f))
+
+    def _complete(self, target, worker):
         with self.lock:
-            if self.workers == 1:
-                return None
-            if self.pool is None:
-                self.pool = ProcessPoolExecutor(max_workers=self.workers,
-                                                mp_context=get_context('spawn'))
-            # Et oppslag gjelder én privat PDF-fil og en side, aldri bare et sidetall.
-            # Fjern gamle, ferdige svar før nye sider legges i kø.
+            self.running.pop(target)
+            try:
+                value = worker.result()
+            except BrokenProcessPool as exc:
+                self._disable()
+                target.set_exception(exc)
+            except BaseException as exc:
+                target.set_exception(exc)
+            else:
+                target.set_result(value)
+            self.last_read = monotonic()
+            self._pump()
+            self.lock.notify_all()
+
+    def _disable(self):
+        self.failed = True
+        self.workers = 1
+        logging.getLogger('uvicorn.error').exception(
+            'Prosessgruppen er utilgjengelig. Leser én side om gangen.')
+        if self.pool is not None:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+            self.pool = None
+        for f in self.waiting:
+            f.set_exception(BrokenProcessPool())
+        self.waiting.clear()
+        self.pending.clear()
+
+    def _submit(self, window, kind, priority):
+        if self.failed:
+            return None
+        key = window[0]
+        if kind == 'image':
+            target = Future()
+            self.waiting[target] = (priority, kind, *key)
+        else:
             limit = self.workers * 4
-            for key in list(self.pending):
+            for old, future in list(self.pending.items()):
                 if len(self.pending) + len(window) <= limit:
                     break
-                if key not in window and self.pending[key].done():
-                    del self.pending[key]
-            for key in window:
-                if key not in self.pending:
-                    if key != window[0] and len(self.pending) >= limit:
-                        break  # Prioriter sider som faktisk er etterspurt.
-                    self.pending[key] = self.pool.submit(scan_file, *key)
-            return self.pending[window[0]]
+                if old not in window and old not in self.readers and future.done():
+                    del self.pending[old]
+            for k in window:
+                if k not in self.pending:
+                    if k != key and len(self.pending) >= limit:
+                        break
+                    f = self.pending[k] = Future()
+                    self.waiting[f] = (0 if k == key else 2, kind, *k)
+            target = self.pending[key]
+            if target in self.waiting:
+                self.waiting[target] = (0, kind, *key)
+        self._pump()
+        return target
 
-    def read(self, window, serial):
-        """Tell også pågående sider som leses uten underprosesser."""
+    def read(self, window, serial, kind='ocr', priority=0):
+        future = None
+        key = window[0]
         with self.lock:
-            self.readers[window[0]] += 1
+            self.readers[key] += 1
         try:
-            page = self._read(window)
-            return serial(*window[0]) if page is None else page
+            with self.lock:
+                future = self._submit(window, kind, priority)
+            try:
+                value = future.result() if future is not None else None
+            except BrokenProcessPool:
+                value = None
+            if value is None:
+                value = serial(kind, *key)
+            result, start, end, ocr = value
+            if self.metrics is not None:
+                self.metrics.work(key, kind, start, end, ocr, self.workers)
+            return result
         finally:
             with self.lock:
-                key = window[0]
+                if kind == 'ocr' and self.pending.get(key) is future:
+                    self.pending.pop(key, None)
                 self.readers[key] -= 1
                 if not self.readers[key]:
                     del self.readers[key]
                 self.last_read = monotonic()
                 self._apply_if_safe()
-
-    def _read(self, window):
-        try:
-            future = self._submit(window)
-        except (OSError, RuntimeError):
-            self._disable()
-            return None
-        if future is None:
-            return None
-        try:
-            return future.result()
-        except (BrokenProcessPool, CancelledError):
-            self._disable()
-            return None
-        finally:
-            with self.lock:
-                if self.pending.get(window[0]) is future:
-                    del self.pending[window[0]]
-
-    def _disable(self):
-        with self.lock:
-            if self.workers == 1:
-                return
-            self.workers = 1
-            self.failed = True
-            logging.getLogger('uvicorn.error').exception(
-                'Parallell OCR er utilgjengelig. Leser én side om gangen.')
-            if self.pool is not None:
-                self.pool.shutdown(wait=False, cancel_futures=True)
-                self.pool = None
-            self.pending.clear()
+                self.lock.notify_all()
 
     def _stop_locked(self):
+        # No executor callbacks may be outstanding at a blocking shutdown.
+        assert not self.running and not self.waiting
         self.pending.clear()
         if self.pool is not None:
             self.pool.shutdown(wait=True, cancel_futures=True)
@@ -127,27 +174,43 @@ class PageQueue:
         if not self.failed:
             self.workers = self.configured
 
-    def release(self, folder):
-        """Frigi denne jobben uten å avbryte andre brukeres lesing."""
+    def cancel_pending(self, folder):
+        # Running native calls must finish. Remove speculative work immediately
+        # so a cancelled upload never keeps feeding the process pool.
         with self.lock:
-            for key in list(self.pending):
+            for key, f in list(self.pending.items()):
+                if key[0].parent == folder and f in self.waiting and key not in self.readers:
+                    del self.pending[key]
+                    del self.waiting[f]
+                    f.cancel()
+
+    def release(self, folder):
+        """Discard unneeded lookahead, wait for this job's open files on Windows."""
+        with self.lock:
+            for key, f in list(self.pending.items()):
                 if key[0].parent == folder and key not in self.readers:
-                    self.pending.pop(key).cancel()
-            if not self.pending and not self.readers:
+                    del self.pending[key]
+                    if self.waiting.pop(f, None) is not None:
+                        f.cancel()
+            self.lock.wait_for(lambda: not any(t[2].parent == folder
+                                                for t in self.running.values()))
+            if not (self.pending or self.readers or self.running or self.waiting):
                 self._stop_locked()
 
     def expire_idle(self, seconds=60):
         with self.lock:
-            if not self.readers and self.pool is not None and monotonic()-self.last_read >= seconds:
+            if (not self.readers and not self.running and not self.waiting
+                    and self.pool is not None and monotonic()-self.last_read >= seconds):
                 self._stop_locked()
 
     def status(self):
         with self.lock:
             return dict(limit=self.workers, configured=self.configured, fallback=self.failed,
                         pool=self.pool is not None, readers=len(self.readers),
-                        waiting=sum(not f.done() for f in self.pending.values()),
+                        waiting=len(self.running)+len(self.waiting),
                         ready=sum(f.done() for f in self.pending.values()))
 
     def close(self):
         with self.lock:
+            self.lock.wait_for(lambda: not self.running and not self.waiting)
             self._stop_locked()
