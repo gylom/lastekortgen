@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 import sqlite3
+import textwrap
 from zipfile import ZipFile
 
 from lxml import etree as ET
@@ -141,7 +142,13 @@ def sheet_cells(pages,containers,sender,available=None):
             if not re.fullmatch(r'\d+(?:\.\d+)?',kg) or Decimal(kg)<=0:
                 raise ValueError('Bruttovekt må være et positivt tall.')
             if slot and (not slot.isdigit() or not 3<=int(slot)<=12): raise ValueError('Velg rad 3–12.')
-            key=(un,pack.casefold(),pg,tun.upper().replace('–','-'))
+            name=' '.join(str(row.get('technicalName') or '').split())
+            if (row.get('nosRequired') or un in ('3077','3082')) and not name:
+                raise ValueError(f'UN {un}: Kjemisk/teknisk navn mangler. Avstem mot originalen.')
+            if (row.get('technicalNameReview') or re.search(r'\bMW\b|[<>≤≥]',name,re.I)) and row.get('technicalNameVerified') is not True:
+                raise ValueError(f'UN {un}: Kontroller kjemisk/teknisk navn og sammenligningstegn mot originalen.')
+            # Different technical names must be separate rows.
+            key=(un,pack.casefold(),pg,tun.upper().replace('–','-'),name)
             g=groups[sheet].setdefault(key,dict(q=0,kg=Decimal(0),pack=pack,slot=None))
             if slot and g['slot'] not in (None,int(slot)): raise ValueError(f'{sheet}: like linjer har forskjellige valgte rader.')
             if slot: g['slot']=int(slot)
@@ -156,10 +163,11 @@ def sheet_cells(pages,containers,sender,available=None):
         if len(set(used))!=len(used) or len(groups[sheet])>10:
             raise ValueError(f'{sheet}: radene 3–12 må ha plass til alle grupper uten overlapp.')
         free=iter(n for n in range(3,13) if n not in used)
-        for (un,_,pg,tun),g in groups[sheet].items():
+        for (un,_,pg,tun,name),g in groups[sheet].items():
             n=g['slot'] or next(free)
             for col,val in zip('ABCHIJ',(g['q'],g['pack'],int(un),int(pg) if pg else '',tun,g['kg'])):
                 cells[col+str(n)]=val
+            if name: cells['E'+str(n)]=name
         writes[sheet]=cells
     return writes
 
@@ -262,6 +270,16 @@ def generate(pages,containers,sender,available=None):
                         if val:
                             cell.set('t','inlineStr')
                             ET.SubElement(ET.SubElement(cell,NS+'is'),NS+'t').text=val
+                            # The template wraps technical names, but its goods rows
+                            # have fixed 24pt heights. Expand long names without
+                            # changing the template's column widths or print settings.
+                            if re.fullmatch(r'E(?:[3-9]|1[0-2])',ref):
+                                line_count=len(textwrap.wrap(val,width=34))
+                                if line_count>2:
+                                    parent=cell.getparent()
+                                    height=max(float(parent.get('ht','24')),min(409,13*line_count+2))
+                                    parent.set('ht',str(height))
+                                    parent.set('customHeight','1')
                     else: ET.SubElement(cell,NS+'v').text=str(val)
                 if 'L18' in writes[info.filename]: cache_formulas(root,writes[info.filename])
                 data=ET.tostring(root,encoding='UTF-8',xml_declaration=True)

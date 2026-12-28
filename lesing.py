@@ -13,9 +13,47 @@ COUNTRIES = {'NORWAY','NORGE','SWEDEN','SVERIGE','DENMARK','DANMARK','FINLAND','
 PACKAGES = {
     r'st[åa]lfat|steel drum': 'stålfat', r'st[åa]lspann|steel pail': 'Stålspann',
     r'plast(?:ikk)?fat|plastic drum': 'Plastfat', r'plastspann|plastic pail': 'plastspann',
-    r'pappeske|cardboard box|fibreboard box': 'pappeske', r'IBC': 'IBC',
+    r'pappeske|cardboard box|fibreboard box': 'pappeske', r'(?:composite[-\s]+)?IBC': 'IBC',
     r'plastic\s+jerr[yi]cans?': 'Plastspann', r'kanne(?:r)?|(?:st[åa]l|plast(?:ikk)?)[- ]?kanner?|jerr[yi]cans?': 'kanne', r'flaske': 'flaske', r'gasstank': 'Gasstank',
 }
+
+# Match N.O.S. in the goods description, never in the classification lines.
+NOS = re.compile(r'\bN\s*\.?\s*O\s*\.?\s*S\b\s*\.?', re.I)
+# The bundled OCR language model may read ≤ as < (and ≥ as >).
+# MW is also flagged if the comparison symbol was missed altogether.
+TECHNICAL_COMPARISON = re.compile(r'\bMW\b|[<>≤≥]', re.I)
+
+def technical_name(details, un):
+    # Rejoin a name wrapped after a hyphen without inserting a space.
+    text = ''
+    for line in details:
+        line = line.strip()
+        if not line: continue
+        if re.match(r'^CLASS\b', line, re.I): break
+        text += ('' if not text or text.endswith('-') else ' ') + line
+    marker = NOS.search(text)
+    required = bool(marker) or un in ('3077','3082')
+    if not marker: return '', required
+    tail = text[marker.end():].lstrip(' ,;:')
+    if not tail.startswith('('): return '', required
+    # A description may have multiple groups, e.g. (maling)(chemical (MW...)).
+    # Strip a single enclosing pair only. Never return a partial first group.
+    depth = groups = 0
+    tail = tail.rstrip(' ,;.')
+    for i, char in enumerate(tail):
+        if char == '(':
+            if depth == 0:
+                groups += 1
+                start = i
+            depth += 1
+        elif char == ')':
+            depth -= 1
+            if depth < 0 or (depth == 0 and not tail[start+1:i].strip()):
+                return '', required
+        elif depth == 0 and char not in ' ,;':
+            return '', required
+    if depth or not groups or not tail.endswith(')'): return '', required
+    return (tail[1:-1].strip() if groups == 1 else tail), required
 
 def engine():
     return (DATA/'eng.traineddata').is_file()
@@ -67,11 +105,33 @@ def waybill_table(words,width,height):
             pg=col(.62,.69).upper()
             tunnel=col(.69,.76).upper()
             result['rows'].append(dict(qty=quantity[1] if quantity else '',un=un[1],
-                pack='IBC' if 'IBC' in col(.025,.18).upper() else '',pg={'I':'1','II':'2','III':'3'}.get(pg,''),
+                pack='IBC' if 'IBC' in col(.025,.18).upper() else '',technicalName='',nosRequired=un[1] in ('3077','3082') or bool(NOS.search(string(ws))),pg={'I':'1','II':'2','III':'3'}.get(pg,''),
                 pgAbsent=False,tunnel=tunnel if re.fullmatch('[A-E](/[A-E])?',tunnel) else '',
                 kg=weight[1].replace(',','.') if weight else '',slot='',row_y=mid,
                 sourceBox=[.035,(mid-5)/height,.95,min(1,(mid+12)/height)]))
         return result
+
+def loading_list(words, height, text):
+    # A title alone is not enough. Require the shipment-list structure as well.
+    heading = string([w for w in words if w[1] < height * .15]).upper()
+    if not re.search(r'\bLASTE\s*L[I1L]STE\b', heading):
+        return None
+    result = empty()
+    compact = re.sub(r'[^A-Z0-9]', '', text)
+    dangerous = (re.search(r'\bU\s*N[. :#-]*[0-9OIL](?:\s*[0-9OIL]){3}', text)
+                 or re.search(r'\b(?:ADR|CLASS|KLASSE|FARESEDLER|FARESEDDEL|PG)\b', text)
+                 or NOS.search(text)
+                 or any(key in compact for key in ('FARLIGGODS','DANGEROUSGOODS','GEFAHRG',
+                                                    'EMBALLASJEGRUPPE','UNNUMMER','UNNR','TUNNELKODE')))
+    # The faint v in Godsavsender can disappear on a rescanned A4.
+    sender = any(key in compact for key in ('GODSAVSENDER','GODSASENDER','DSVROAD'))
+    totals = 'ANTSENDINGER' in compact and ('TOTVEKT' in compact or 'TOTVOLUM' in compact)
+    shipments = len(re.findall(r'(?<!\d)\d{15,20}(?!\d)',text))
+    if not dangerous and sender and (totals or shipments >= 2):
+        result.update(kind='lasteliste',note='Lasteliste uten gjenkjente ADR-varelinjer.')
+    else:
+        result.update(review=True,note='Mulig lasteliste med uavklart innhold. Kontroller originalen.')
+    return result
 
 def parse(words,width,height):
     result=empty()
@@ -83,6 +143,8 @@ def parse(words,width,height):
         if any(token in text for token in ('TOTALPOENG','TUN-KODE','EMB-GR','VAREBETEGNELSE',*PROFILE['review_words'])):
             result.update(review=True,note='Mulig farlig gods-tabell. Avstem og registrer varelinjene.')
             return result
+        listing = loading_list(words, height, text)
+        if listing is not None: return listing
         markers=['TRANSPORTPRODUKT','LEVERINGSBETING','FRAKTBEREGN','MOTTAKERS','GODSET MOTTATT','EDI-SENDING']
         if ('BESTEMMELSESTOLLSTED' in text and 'VARENUMMER' in text and 'PROSEDYRE' in text
                 and not re.search(r'\bUN\s*\d{4}',text)):
@@ -131,7 +193,8 @@ def parse(words,width,height):
         un=re.search(r'\bUN\s*(\d{4})\b',content,re.I)
         pg=re.search(r'\bPG\s*(III|II|I|[123])\b',content,re.I)
         tunnel=re.search(r'\(\s*([B-E](?:\s*/\s*[B-E])?|[-–])\s*\)',content,re.I)
-        row.update(un=un[1] if un else '',pg={'I':'1','II':'2','III':'3'}.get(pg[1],pg[1]) if pg else '',
+        name, required = technical_name(details,un[1] if un else '')
+        row.update(technicalName=name,nosRequired=required,un=un[1] if un else '',pg={'I':'1','II':'2','III':'3'}.get(pg[1],pg[1]) if pg else '',
                    pgAbsent=bool(re.search(r'CLASS\s+[\d.]+\s*,\s*,',content,re.I)),
                    tunnel=tunnel[1].replace(' ','') if tunnel else '')
         result['rows'].append(row)
@@ -215,7 +278,7 @@ def recover_numbers(page,result,reads):
 def compare_reads(a,b,read_again):
     # Only compare individual fields when the reads agree on the row boundaries.
     if a['kind']=='ADR' and b['kind']=='ADR' and len(a['rows'])==len(b['rows']) and a['rows']:
-        fields=('qty','un','kg','pack','pg','pgAbsent','tunnel')
+        fields=('qty','un','kg','pack','pg','pgAbsent','tunnel','technicalName','nosRequired')
         pairs=list(zip(a['rows'],b['rows']))
         if a['post']!=b['post'] or a['land']!=b['land'] or any(
                 first[k]!=second[k] for first,second in pairs for k in fields):
@@ -229,13 +292,15 @@ def compare_reads(a,b,read_again):
                 for idx,(first,second) in enumerate(pairs):
                     last=third['rows'][idx]
                     if first['un']==second['un']==last['un'] and first['un']:
-                        confirm(first,second,last,fields)
+                        required = first['nosRequired'] or second['nosRequired'] or last['nosRequired']
+                        confirm(first,second,last,tuple(k for k in fields if k!='nosRequired'))
+                        first['nosRequired']=second['nosRequired']=required
     return reconcile(a,b)
 
 def reconcile(first,second):
     if first['kind']!='ADR' and second['kind']!='ADR':
         if first['kind']!=second['kind']:
-            first.update(kind='ukjent',note='Uavklart sidetype. Kontroller originalen.')
+            first.update(kind='ukjent',review=True,note='Uavklart sidetype. Kontroller originalen.')
         return first
     if first['kind']!='ADR' or len(first['rows'])<len(second['rows']):
         first,second=second,first
@@ -246,7 +311,10 @@ def reconcile(first,second):
         first['note']='OCR-avlesningene fant ulikt antall linjer eller ulik sidetype. Avstem alle linjer mot originalen.'
     else:
         for row,other in zip(first['rows'],second['rows']):
-            for key in ('qty','pack','un','pg','tunnel','kg','pgAbsent'):
+            row['nosRequired']=row['nosRequired'] or other['nosRequired']
+            for key in ('qty','pack','un','pg','tunnel','kg','pgAbsent','technicalName'):
                 if row[key]!=other[key]: row[key]=False if key=='pgAbsent' else ''
     first['review'] |= second['review']
+    for row in first['rows']:
+        row['technicalNameReview']=bool(TECHNICAL_COMPARISON.search(row.get('technicalName','')))
     return first

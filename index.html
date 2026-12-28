@@ -133,6 +133,8 @@ body{background:#edf4f8}header{background:#0c273e;border:0;padding-block:0;justi
 #workerState{grid-column:1/-1;color:#076756;font-weight:550}
 @media(max-width:1080px){#adminTools .workerPanel{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:705px){.workerControl{grid-template-columns:minmax(0,1fr)}#workerChoice{grid-template-columns:repeat(5,minmax(0,1fr))}#workerChoice span{min-width:0}}
+fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{width:100%;min-width:0;font:inherit;font-weight:450;border:1px solid #b6c6d2;border-radius:7px;padding:8px 11px;resize:vertical;color:var(--ink)}
+fieldset.line .technical-review{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#403c32;background:#fff7e2;border-radius:6px;padding:8px 10px}.technical-review span,.technical-review label{flex:1 1 100%;font-size:13px}.technical-review label{display:flex;align-items:center;gap:6px;margin:0}.technical-review label input{width:auto}.technical-review button{padding:4px 9px}
 </style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
 <div id="notice" role="alert"></div>
 
@@ -248,7 +250,7 @@ function syncUnits(){
    f.onchange=()=>{if(pages[index])refresh()};f.oninput=()=>containerChanged(f);l.append(f);$('cnt').append(l)
   }
 }
-function destination(p){if(['fraktbrev','tolldeklarasjon'].includes(p.kind)&&!p.post.trim()&&!p.land.trim())return 'Uten varelinjer';const land=p.land.trim().toUpperCase();if(!land)return /^\d{4}$/.test(p.post.trim())?config.ruter[p.post.trim()]||'':'';if(!['NORWAY','NORGE','NO','N'].includes(land))return config.ark.includes(config.exportSheet)?config.exportSheet:'';return config.ruter[p.post.trim()]||''}
+function destination(p){if(['fraktbrev','lasteliste','tolldeklarasjon'].includes(p.kind)&&!p.post.trim()&&!p.land.trim())return 'Uten varelinjer';const land=p.land.trim().toUpperCase();if(!land)return /^\d{4}$/.test(p.post.trim())?config.ruter[p.post.trim()]||'':'';if(!['NORWAY','NORGE','NO','N'].includes(land))return config.ark.includes(config.exportSheet)?config.exportSheet:'';return config.ruter[p.post.trim()]||''}
 function routed(p){
  let sheet=destination(p),changed=false;
  for(const rule of rules)if(matchesMove(p,sheet,rule)){sheet=rule.to;changed=true}
@@ -264,8 +266,9 @@ function shouldSkipLocal(p){
  return !manual && jobSkipLocal && p.kind==='ADR' && !p.review && !p.dest &&
         domestic(p.land) && /^\d{4}$/.test(p.post) && localPosts.has(p.post) && !Object.hasOwn(config.ruter,p.post)
 }
+function skippedType(p){return p.kind==='lasteliste'?'Lasteliste':'Fraktbrev'}
 function skipWaybill(p){
- return p.kind==='fraktbrev' && !p.review && Array.isArray(p.rows) && p.rows.length===0
+ return ['fraktbrev','lasteliste'].includes(p.kind) && !p.review && Array.isArray(p.rows) && p.rows.length===0
 }
 function done(p){return !!(p?.approved||p?.excluded)}
 function showSkips(){
@@ -276,7 +279,9 @@ function showSkips(){
  $('skipInfo').hidden=!numbers.length;
  const local=pages.flatMap((p,i)=>p?.approved&&p.dest==='Lokalt'?[i+1]:[]);
  $('skipInfo').hidden=!numbers.length&&!local.length;
- let message=numbers.length?'Automatisk hoppet over: '+numbers.length+' fraktbrev · Side '+list:'';
+ const listCount=numbers.filter(n=>pages[n-1].kind==='lasteliste').length;
+ const skippedTypes=[numbers.length>listCount?(numbers.length-listCount)+' fraktbrev':'',listCount?listCount+(listCount===1?' lasteliste':' lastelister'):''].filter(Boolean).join(' og ');
+ let message=numbers.length?'Automatisk hoppet over: '+skippedTypes+' · Side '+list:'';
  if(local.length)message+=(message?' · ':'')+'Lokalgods utelatt på side '+local.join(', ');
  if($('skipInfo').textContent!==message)$('skipInfo').textContent=message
 }
@@ -321,7 +326,7 @@ action('resetJob',async()=>{
 action('skipPages',()=>{
  const list=$('skippedList');list.hidden=!list.hidden;list.replaceChildren();
  pages.forEach((p,i)=>{if(!(p?.excluded||p?.approved&&omitted(p)))return;
- const btn=el('button');btn.textContent='Side '+(i+1)+' · '+(p.autoSkipped?'Fraktbrev':p.dest==='Lokalt'?'Lokalgods':'Utelatt');
+ const btn=el('button');btn.textContent='Side '+(i+1)+' · '+(p.autoSkipped?skippedType(p):p.dest==='Lokalt'?'Lokalgods':'Utelatt');
  btn.onclick=()=>openPage(i).catch(e=>notice(e.message));list.append(btn)})
 });
 action('moveToggle',()=>{$('move').open=!$('move').open;if($('move').open)$('moveTo').focus()});
@@ -335,7 +340,7 @@ action('checkPage',()=>openPage(Number($('nav').value)));
 function exportData(){
  return {sender:$('sender').value,containers:containerValues(),pages:pages.map(p=>({
    n:p.n,dest:p.dest,excluded:p.excluded,approved:p.approved,review:p.review,reviewed:p.reviewed,
-   post:p.post,land:p.land,rows:p.rows.map(({qty,pack,un,pg,pgAbsent,tunnel,kg,slot})=>({qty,pack,un,pg,pgAbsent,tunnel,kg,slot}))
+   post:p.post,land:p.land,rows:p.rows.map(({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired,technicalNameReview,technicalNameVerified})=>({qty,pack,un,pg,pgAbsent,tunnel,kg,slot,technicalName,nosRequired,technicalNameReview,technicalNameVerified}))
   }))};
 }
 function updateCompletion(ready){
@@ -383,7 +388,7 @@ function updateCompletion(ready){
  }
  load().catch(e=>{if(revision===summaryRevision)$('points').textContent=e.message});
 }
-function refresh(){showSkips();const n=pages.filter(done).length;$('status').textContent=n+' av '+pages.length+' sider behandlet · '+pages.filter(p=>p?.excluded||p?.approved&&omitted(p)).length+' utelatt';$('summary').textContent=$('status').textContent+'.';Array.from($('nav').options).forEach((o,i)=>o.text='Side '+(i+1)+(pages[i]?.autoSkipped&&pages[i]?.excluded?' – fraktbrev, automatisk utelatt':pages[i]?.approved&&pages[i]?.dest==='Lokalt'?' – lokalgods, utelatt':pages[i]?.excluded?' – utelatt':pages[i]?.approved?' ✓':''));const ready=n>0&&n===pages.length;updateCompletion(ready);
+function refresh(){showSkips();const n=pages.filter(done).length;$('status').textContent=n+' av '+pages.length+' sider behandlet · '+pages.filter(p=>p?.excluded||p?.approved&&omitted(p)).length+' utelatt';$('summary').textContent=$('status').textContent+'.';Array.from($('nav').options).forEach((o,i)=>o.text='Side '+(i+1)+(pages[i]?.autoSkipped&&pages[i]?.excluded?' – '+skippedType(pages[i]).toLowerCase()+', automatisk utelatt':pages[i]?.approved&&pages[i]?.dest==='Lokalt'?' – lokalgods, utelatt':pages[i]?.excluded?' – utelatt':pages[i]?.approved?' ✓':''));const ready=n>0&&n===pages.length;updateCompletion(ready);
  $('progress').max=pages.length||1;$('progress').value=n;
  const pct=pages.length?Math.floor(100*n/pages.length):0;
  $('percent').textContent=pct+' %';$('progress').setAttribute('aria-valuetext',n+' av '+pages.length+' sider, '+pct+' prosent');
@@ -438,6 +443,7 @@ function showBoxes(){
    }
  })
 }
+function needsTechnicalNameReview(r){return !!r.technicalNameReview||/\bMW\b|[<>≤≥]/i.test(r.technicalName||'')}
 function drawLines(){const p=pages[index],box=$('items');box.replaceChildren();$('add').hidden=omitted(p);if(omitted(p)){box.textContent=p.dest==='Lokalt'?'Lokalt gods holdes utenfor destinasjonsarkene.':'Denne siden holdes utenfor lastekortet.';return}
  const errors=issues(p),bad=new Set(errors.map(e=>e.id.split('-')[0]));
  p.rows.forEach((r,i)=>{const wrapper=el('details'),top=el('summary'),tag=el('b'),brief=el('span'),group=el('fieldset');
@@ -447,14 +453,32 @@ function drawLines(){const p=pages[index],box=$('items');box.replaceChildren();$
  describe();top.onclick=()=>{selectedRow=i;showBoxes()};
  const selectRow=()=>{if(selectedRow!==i){selectedRow=i;showBoxes()}};group.onpointerenter=selectRow;group.onfocusin=selectRow;group.onclick=selectRow;
  const heading=el('legend');heading.textContent='Varelinje '+(i+1);heading.className='srOnly';group.append(heading);
- for(const [k,label] of Object.entries({qty:'Antall',pack:'Emballasje',un:'UN-nr.',pg:'Emb.gr.',tunnel:'Tunnelkategori',kg:p.layout==='waybill'?'Mengde kg':'Bruttovekt kg',slot:'Excel-rad'})){const l=el('label');l.textContent=label;const field=el(['pg','slot'].includes(k)?'select':'input');if(k==='pg')for(const v of ['','Ingen','1','2','3'])option(field,v,v||'Velg gruppe');if(k==='slot'){option(field,'','Automatisk');for(let j=3;j<=12;j++)option(field,j,j)}field.dataset.key=k;field.dataset.row=i;
+ for(const [k,label] of Object.entries({qty:'Antall',pack:'Emballasje',un:'UN-nr.',pg:'Emb.gr.',tunnel:'Tunnelkategori',kg:p.layout==='waybill'?'Mengde kg':'Bruttovekt kg',slot:'Excel-rad',technicalName:'Kjemisk/teknisk navn (N.O.S. / SP274 / SP318)'})){const l=el('label');l.textContent=label;const field=el(k==='technicalName'?'textarea':['pg','slot'].includes(k)?'select':'input');if(k==='technicalName'){l.className='technical-name';field.rows=2;field.placeholder='Navn fra originaldokumentet (hvis aktuelt)';}if(k==='pg')for(const v of ['','Ingen','1','2','3'])option(field,v,v||'Velg gruppe');if(k==='slot'){option(field,'','Automatisk');for(let j=3;j<=12;j++)option(field,j,j)}field.dataset.key=k;field.dataset.row=i;
  field.value=k==='pg'&&!r.pg&&r.pgAbsent?'Ingen':r[k]||'';
- field.oninput=()=>{if(k==='pg')r.pgAbsent=field.value==='Ingen';r[k]=field.value==='Ingen'?'':field.value;describe();dirty()};l.append(field);
+ field.oninput=()=>{if(k==='pg')r.pgAbsent=field.value==='Ingen';r[k]=k==='pg'&&field.value==='Ingen'?'':field.value;describe();dirty()};l.append(field);
  if(!r[k] && r.fieldImages?.[k]){
    const img=el('img');img.src='data:image/png;base64,'+r.fieldImages[k];
    img.alt='Utsnitt fra originalen: '+label;img.className='source-number';l.append(img)
  }
- group.append(l)}
+ group.append(l);
+ if(k==='technicalName'){
+   const tools=el('div'), prompt=el('span'), verify=el('label'), check=el('input');
+   tools.className='technical-review';prompt.textContent='OCR kan forveksle < og ≤, eller > og ≥. Kontroller tegnene mot originalen.';
+   check.type='checkbox';check.dataset.key='technicalNameVerified';check.dataset.row=i;
+   verify.append(check,document.createTextNode(' Jeg har kontrollert hele det kjemiske/tekniske navnet mot originalen.'));
+   check.onchange=()=>{r.technicalNameVerified=check.checked;dirty()};
+   tools.append(prompt,verify);
+   for(const symbol of ['≤','≥']){
+     const insert=el('button');insert.type='button';insert.textContent='Sett inn '+symbol;
+     insert.onclick=()=>{field.setRangeText(symbol,field.selectionStart,field.selectionEnd,'end');field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()};
+     tools.append(insert)
+   }
+   function syncReview(){tools.hidden=!needsTechnicalNameReview(r);check.checked=!!r.technicalNameVerified}
+   const previous=field.oninput;
+   field.oninput=()=>{r.technicalNameVerified=false;if(/\bMW\b|[<>≤≥]/i.test(field.value))r.technicalNameReview=true;previous();syncReview()};
+   group.append(tools);syncReview()
+ }
+ }
  const b=el('button');b.textContent='Fjern linje';b.onclick=()=>{p.rows.splice(i,1);dirty();drawLines();mark()};group.append(b);box.append(wrapper)})}
 function issues(p){
  if(omitted(p)||p.excluded)return [];
@@ -468,6 +492,8 @@ function issues(p){
    const field=(test,k,msg)=>need(test,i+'-'+k,'Linje '+(i+1)+': '+msg);
    field(!/^[1-9]\d*$/.test(r.qty),'qty','antall');
    field(!r.pack.trim(),'pack','emballasje');field(!/^\d{4}$/.test(r.un),'un','UN-nummer');
+   field((r.nosRequired||['3077','3082'].includes(r.un))&&!(r.technicalName||'').trim(),'technicalName','kjemisk/teknisk navn fra originalen');
+   field(needsTechnicalNameReview(r)&&!r.technicalNameVerified,'technicalNameVerified','kontroller kjemisk/teknisk navn og sammenligningstegn mot originalen');
    field(!['1','2','3'].includes(r.pg)&&!r.pgAbsent,'pg','emballasjegruppe (velg Ingen hvis den mangler på originalen)');
    field(!/^([A-E](\/[A-E])?|[-–])$/i.test(r.tunnel),'tunnel','tunnelkategori (bruk – hvis ingen)');
    field(!/^\d+([.,]\d+)?$/.test(r.kg)||Number(r.kg.replace(',','.'))<=0,'kg','bruttovekt');
@@ -504,7 +530,7 @@ function mark(){
    field.classList.toggle('invalid',ids.has(key));field.setAttribute('aria-invalid',ids.has(key));
  }
  $('reviewBox').hidden=!p.review||omitted(p)||p.excluded;$('review').checked=!!p.reviewed;
- $('problem').textContent=p.excluded?(p.autoSkipped?'Fraktbrevet ble automatisk utelatt. Velg et destinasjonsark for å registrere varelinjer.':'Siden er utelatt. Velg et destinasjonsark for å ta den med igjen.'):errors.length?'Må kontrolleres: '+errors.map(e=>e.msg).join(' · '):'';
+ $('problem').textContent=p.excluded?(p.autoSkipped?(p.kind==='lasteliste'?'Lastelisten':'Fraktbrevet')+' ble automatisk utelatt. Velg et destinasjonsark for å registrere varelinjer.':'Siden er utelatt. Velg et destinasjonsark for å ta den med igjen.'):errors.length?'Må kontrolleres: '+errors.map(e=>e.msg).join(' · '):'';
  lockNavigation()
 }
 function lockNavigation(){
@@ -609,7 +635,7 @@ action('moveBtn',()=>{
  render();$('moveMsg').textContent=scope==='page'?'Alle varelinjene på denne siden er flyttet til '+to+'.':'Omruting til '+to+' gjelder denne jobben. Berørte sider må godkjennes.';
  function routedBefore(p){let sheet=destination(p);for(const r of rules.slice(0,-1))if(matchesMove(p,sheet,r))sheet=r.to;return sheet}
 });
-action('add',()=>{pages[index].rows.push({qty:'',pack:'',un:'',pg:'',tunnel:'',kg:'',slot:''});dirty();drawLines();mark()});
+action('add',()=>{pages[index].rows.push({qty:'',pack:'',un:'',pg:'',tunnel:'',kg:'',slot:'',technicalName:'',nosRequired:false,technicalNameReview:false,technicalNameVerified:false});dirty();drawLines();mark()});
 async function finishPage(skip){
  inspecting=false;
  const p=pages[index];
