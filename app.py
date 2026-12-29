@@ -277,9 +277,9 @@ def mail_addresses(text):
         if len(address) > 254 or not re.fullmatch(
                 r"[A-Za-z0-9_+'-]+(?:\.[A-Za-z0-9_+'-]+)*@"
                 r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", address):
-            raise ValueError('Kontroller e-postadressene. Skill flere adresser med komma.')
+            raise ValueError('Kontroller e-postadressene. Skill flere adresser med semikolon.')
         addresses.append(address)
-    return ', '.join(addresses)
+    return '; '.join(addresses)
 
 
 def validate_mail(routes):
@@ -315,7 +315,7 @@ def read_mail():
     with sqlite3.connect(kort.DB) as con:
         row = con.execute('SELECT revision, templates FROM mail_settings WHERE id=1').fetchone()
     return JSONResponse(dict(revision=row[0] if row else 0,
-                             routes=json.loads(row[1]) if row else default_mail()),
+                             routes=validate_mail(json.loads(row[1])) if row else default_mail()),
                         headers={'Cache-Control':'no-store'})
 
 

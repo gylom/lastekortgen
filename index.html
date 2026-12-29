@@ -152,6 +152,7 @@ fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{wi
 .mailPreview h3{margin:0;font-size:17px;padding:16px 22px;border-bottom:1px solid #d8e3ea}
 .mailPreview dl{display:grid;grid-template-columns:auto 1fr;gap:14px 24px;margin:0;padding:22px;font-size:15px}
 .mailPreview dt{color:#526a7b}.mailPreview dd{margin:0}#previewSubject{font-weight:650}
+#previewTo,#previewCc{white-space:pre-line}
 #previewBody{background:white;white-space:pre-wrap;min-height:160px;padding:22px;border-top:1px solid #d8e3ea}
 #previewBody.empty{color:#607586;font-size:14px}
 #mailSettingsPanel .mailGrid{grid-template-columns:minmax(180px,1fr) minmax(0,3fr);max-width:1120px}
@@ -183,6 +184,13 @@ header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{back
     <p id="lookupStatus" role="status"></p>
     <button id="usePrevious" hidden></button>
    </div>
+   <label>Adresseformat i Outlook
+    <select id="outlookFormat">
+     <option value="classic">Klassisk Outlook – semikolon (;)</option>
+     <option value="standard">Nye Outlook – komma (,)</option>
+    </select>
+   </label>
+   <small>Valget huskes i denne nettleseren. Hvis Outlook samler flere adresser i ett felt, bytt format og åpne et nytt utkast.</small>
    <p id="mailStatus" role="status"></p>
    <a id="openMail" target="_blank" rel="noopener noreferrer" aria-disabled="true">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
@@ -193,8 +201,8 @@ header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{back
   <div class="mailPreview">
    <h3>Forhåndsvisning</h3>
    <dl>
-    <dt>Til</dt><dd id="previewTo">–</dd>
-    <dt>Kopi</dt><dd id="previewCc">–</dd>
+    <dt id="toCount">Til</dt><dd id="previewTo">–</dd>
+    <dt id="ccCount">Kopi</dt><dd id="previewCc">–</dd>
     <dt>Emne</dt><dd id="previewSubject">–</dd>
    </dl>
    <div id="previewBody">Velg en destinasjon for å se e-posten.</div>
@@ -222,7 +230,7 @@ header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{back
    <div id="templateRoutes" role="group" aria-label="Velg destinasjon"></div>
    <div class="mailFields">
     <label>Enhet<select id="editUnit"><option>Container</option><option>Tralle</option></select></label>
-    <label>Til<input id="editTo" autocomplete="off" maxlength="1500" placeholder="Skill flere adresser med komma"></label>
+    <label>Til<input id="editTo" autocomplete="off" maxlength="1500" placeholder="Skill flere adresser med semikolon"></label>
     <label>Kopi (CC)<input id="editCc" autocomplete="off" maxlength="1500" placeholder="Valgfritt"></label>
     <label>Emne<input id="editSubject" maxlength="250"></label>
     <label>Melding<textarea rows="6" id="editBody" maxlength="4000" placeholder="Valgfri melding"></textarea></label>
@@ -1074,14 +1082,30 @@ $('archiveSearch').oninput=drawArchive;
 let mailRoutes={}, mailRequest=0, lookupRequest=0, olderNumber='';
 const mailTemplate=(template,dest,type,number)=>template.replace(/\{(nummer|type|destinasjon)\}/g,
  (_,key)=>({nummer:number,type,destinasjon:dest})[key]);
+// The browser cannot identify the user's default Windows mail handler.
+const outlookKey='lastekort.outlookFormat';
+try{
+ if(localStorage.getItem(outlookKey)==='standard')$('outlookFormat').value='standard'
+}catch{}
+$('outlookFormat').onchange=()=>{
+ try{localStorage.setItem(outlookKey,$('outlookFormat').value)}catch{}
+ draft()
+};
+function mailList(list){
+ return (list||'').split(/[;,]/).map(v=>v.trim()).filter(Boolean)
+}
 function encodedAddresses(list){
- return list.split(',').map(v=>encodeURIComponent(v.trim()).replace(/%40/g,'@')).join(',')
+ const separator=$('outlookFormat').value==='standard'?',':';';
+ return mailList(list).map(v=>encodeURIComponent(v).replace(/%40/g,'@')).join(separator)
 }
 function draft(){
  const dest=$('mailDest').value, row=mailRoutes[dest], number=$('mailNumber').value.trim();
  const text=field=>row?mailTemplate(row[field],dest,row.type,number||'…'):'';
  const subject=text('subject'), body=text('body');
- $('previewTo').textContent=row?.to||'–';$('previewCc').textContent=row?.cc||'–';
+ const to=mailList(row?.to),cc=mailList(row?.cc);
+ $('toCount').textContent=to.length?'Til ('+to.length+')':'Til';
+ $('ccCount').textContent=cc.length?'Kopi ('+cc.length+')':'Kopi';
+ $('previewTo').textContent=to.join('\n')||'–';$('previewCc').textContent=cc.join('\n')||'–';
  $('previewSubject').textContent=subject||'–';
  $('previewBody').textContent=body||(row?'Ingen melding i malen.':'Velg en destinasjon for å se e-posten.');
  $('previewBody').classList.toggle('empty',!body);
@@ -1213,7 +1237,7 @@ $('mailFile').onchange=async()=>{
   if(state!==editMail||!auth)return;
   if(!names.length||names.some(n=>!Object.hasOwn(state.routes,n)||typeof data[n]?.to!=='string'||typeof data[n]?.cc!=='string'))throw Error();
   if(!confirm('Erstatte Til og Kopi for '+names.join(', ')+'? Trykk Lagre endringer etter kontroll.'))return;
-  for(const n of names){state.routes[n].to=data[n].to;state.routes[n].cc=data[n].cc}
+  for(const n of names){state.routes[n].to=mailList(data[n].to).join('; ');state.routes[n].cc=mailList(data[n].cc).join('; ')}
   mailDirty=true;showMailEditor(names[0]);$('mailSaved').textContent='Mottakere importert. Kontroller og lagre endringene.'
  }catch{notice('Kontroller at du valgte riktig JSON-fil for mottakere.')}
 };
