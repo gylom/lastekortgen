@@ -5,6 +5,7 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import re
 from time import perf_counter
+from decimal import Decimal
 
 import pymupdf
 
@@ -201,22 +202,275 @@ def parse(words,width,height):
     result['note']='Kontroller markerte felt mot originalen.' if blocks else 'Ingen sikre varelinjer funnet. Kontroller originalen.'
     return result
 
+def _mid(word):
+    return (word[1] + word[3]) / 2
+
+
+def _logistra_header(words, width, height):
+    """Anchor the Logistra form to its columns, including reduced fax copies."""
+    for w in words:
+        if w[4].strip('_').upper() != 'MENGDE' or _mid(w) < .4 * height:
+            continue
+        x, y = w[0], _mid(w)
+        band = [a for a in words if abs(_mid(a)-y) < 5]
+        labels = string(band).upper()
+        if not all(t in labels for t in ('UNNR', 'EMB-GR', 'TUN-KODE', 'VAREBETEGNELSE')):
+            continue
+        un = next(a for a in band if 'UNNR' in a[4].upper())
+        scale = (x-un[0])/346.5
+        if (.8 < scale < 1.2 and .68*width < x < .86*width and
+                any('TUN-KODE' in a[4].upper() and abs(a[0]-x+48*scale)<5 for a in band)):
+            return x, y, scale
+    return None
+
+
+def _agreement(items):
+    values = [v for v in items if v]
+    for v in values:
+        if values.count(v) >= 2 and values.count(v)*2 > len(values):
+            return v
+    return ''
+
+
+def _form_image(page, rect, dpi):
+    pix = page.get_pixmap(dpi=dpi, clip=pymupdf.Rect(rect), colorspace=pymupdf.csGRAY)
+    return Image.frombytes('L', (pix.width, pix.height), pix.samples)
+
+
+def _field_strip(page, boxes, dpi):
+    """Batch isolated cells into one small in-memory OCR call per resolution."""
+    step = int(dpi*.22)
+    canvas = Image.new('L', (int(2.6*dpi), step*(len(boxes)+2)), 255)
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default(size=round(dpi*.1))
+    for i, box in enumerate(boxes, 1):
+        im = _form_image(page, box, dpi).filter(ImageFilter.MedianFilter(3))
+        im = im.point(lambda v: 255 if v > 165 else 0)
+        canvas.paste(im, (dpi//2, i*step-im.height//2))
+        draw.text((12, i*step), 'Value', font=font, fill=0, anchor='lm')
+        draw.text((int(1.75*dpi), i*step), 'Original', font=font, fill=0, anchor='lm')
+    pix = pymupdf.Pixmap(pymupdf.csRGB, canvas.width, canvas.height, canvas.convert('RGB').tobytes(), False)
+    pix.set_dpi(dpi, dpi)
+    with pymupdf.open('pdf', pix.pdfocr_tobytes(tessdata=str(DATA))) as doc:
+        words = doc[0].get_text('words')
+        scale = doc[0].rect.height/canvas.height
+        return [''.join(w[4] for w in words if .48*dpi*scale < w[0] < 1.68*dpi*scale
+                        and abs(_mid(w)/scale-i*step) < .43*step)
+                for i in range(1, len(boxes)+1)]
+
+
+def _roman_group(page, rect, dpi):
+    # Tiny Roman numerals often come back as "Ml" or "ut". Only accept
+    # separate, evenly spaced strokes in the EMB-GR column.
+    im = _form_image(page, rect, dpi).point(lambda p: int(p < 145))
+    pixels = im.transpose(Image.Transpose.TRANSPOSE).tobytes()
+    strokes = []
+    for i in range(im.width):
+        if sum(pixels[i*im.height:(i+1)*im.height]) > dpi*.041:
+            if not strokes or strokes[-1][1] != i-1:
+                strokes.append([i, i])
+            strokes[-1][1] = i
+    if len(strokes) not in (1, 2, 3):
+        return ''
+    if any(not .004*dpi <= b-a+1 <= .019*dpi for a,b in strokes):
+        return ''
+    if any(not .017*dpi <= b[0]-a[0] <= .04*dpi for a,b in zip(strokes, strokes[1:])):
+        return ''
+    return str(len(strokes))
+
+
+def _waybill_fields(words, header):
+    x,y,s = header
+    # Relative coordinates are in points on the unscaled printed form.
+    table = [(cy, cells) for cy,cells in lines(words) if y+5*s < cy < y+126*s]
+    rows = []
+    for cy,cells in table:
+        if re.search('TOTALPOENG|FORTSETTES|MELDING TIL', string(cells), re.I):
+            break
+        def col(l, r):
+            return string([w for w in cells if x+l*s <= w[0] < x+r*s]).strip(' _|')
+        un = re.search(r'UN\s*(\d{4})(?!\d)', col(-413,-309), re.I)
+        desc = col(-311,-146)
+        if not un:
+            if rows and 4*s < cy-rows[-1]['row_y'] < 15*s and desc:
+                rows[-1]['desc'] += ' ' + desc
+            continue
+        amount = re.fullmatch(r'(\d+(?:[.,]\d+)?)\s*k[gGiI]', col(-6,45), re.I)
+        package = re.match(r'([1-9]\d*)\s*/\s*([\w-]+)', col(-408,-350), re.I)
+        tunnel = col(-54,-9).upper().replace(' ', '')
+        if tunnel == 'DIE':
+            tunnel = 'D/E'
+        group = col(-93,-56)
+        rows.append(dict(row_y=cy, un=un[1], desc=desc,
+                         kg=amount[1].replace(',', '.') if amount else '',
+                         qty=package[1] if package else '', code=package[2] if package else '',
+                         pg={'I':'1','II':'2','III':'3','1':'1','2':'2','3':'3'}.get(group,''),
+                         tunnel=tunnel if re.fullmatch(r'[A-E](?:/[A-E])?|-',tunnel) else ''))
+    return rows
+
+
+def _logistra(page, sources):
+    """Logistra ADR amounts come from MENGDE, never freight weight or POENG."""
+    result = empty()
+    result.update(kind='ADR', layout='waybill', review=True)
+    _, header = sources[0]
+    x,y,s = header
+    width, height = page.rect.width, page.rect.height
+    def box(l,t,r,b):
+        return (x+l*s, y+t*s, x+r*s, y+b*s)
+    def region(ws, top, bottom):
+        return string([w for w in ws if y+top*s < _mid(w) < y+bottom*s])
+    texts = [string(ws) for ws,h in sources]
+    report = any('SENDERAPPORT' in v.upper() for v in texts)
+    refs, parts = [], []
+    for ws,h in sources:
+        ref = re.search(r'\(401\)\s*((?:\d\s*){17})(?!\d)',region(ws,-438,-407))
+        part = re.search(r'\(\s*(\d{1,2}/\d{1,2})',region(ws,-22,-6))
+        refs.append(re.sub(r'\s','',ref[1]) if ref else '')
+        parts.append(part[1] if part else '')
+    part, ref = _agreement(parts), _agreement(refs)
+    if ref:
+        result['reference'] = ref + (' del '+part if part else '')
+    notes = []
+    if report:
+        notes.append('Senderapport med fraktbrev. Utelat kopien hvis originalen også er med.')
+    if part:
+        notes.append('Fraktbrev del '+part+'. Avstem alle delene og utelat eventuelle kopier.')
+    notes.append('Kontroller land, antall, emballasje, mengde og alle varelinjer mot originalen.')
+    result['note'] = ' '.join(notes)
+    tables = [_waybill_fields(ws,h) for ws,h in sources]
+    base = max(tables,key=len)
+    if not base or len(base) > 12 or y-308*s < 0 or x-422*s < 0:
+        return result
+    # Read both address blocks independently. The sender is above both.
+    boxes = [box(-422,t-5.7,-391,t+5.6) for t in (-301,-229)]
+    for row in base:
+        t = (row['row_y']-y)/s
+        boxes += [box(-405,t-4,-377,t+4.9), box(-51,t-5,-26,t+4)]
+    # Supplement the full entry with an isolated first digit only for BRF
+    # labels whose slash has merged with a narrow leading 1 in both scans.
+    for row in base:
+        t = (row['row_y']-y)/s
+        boxes.append(box(-405,t-4,-400,t+5))
+    try:
+        strips = [_field_strip(page, boxes, dpi) for dpi in (350,400)]
+    except (RuntimeError, ValueError, OSError):
+        strips = []
+    codes = []
+    for k in (0,1):
+        candidates = [re.fullmatch(r'[^0-9]*(\d{4})[^0-9]*',line[k]) for line in strips]
+        codes.append(_agreement(m[1] for m in candidates if m))
+    if codes[1] and (not codes[0] or codes[0] == codes[1]):
+        result['post'] = codes[1]
+    if len({len(t) for t in tables}) != 1:
+        notes.append('Ulikt antall varelinjer ved OCR. Avstem alle linjene.')
+    check_names = False
+    for i,row in enumerate(base):
+        cy = row['row_y']
+        matches = []
+        for table in tables:
+            aligned = [r for r in table if abs(r['row_y']-cy) < 5*s]
+            if len(aligned) == 1:
+                matches.append(aligned[0])
+        def vote(k):
+            return _agreement(r[k] for r in matches)
+        un = vote('un')
+        matches = [r for r in matches if un and r['un'] == un]
+        t = (cy-y)/s
+        packaging = [line[2+2*i].lstrip("‘'| ") for line in strips]
+        parsed = [re.match(r'^([1-9]\d*)/([a-zA-Z]+)',v) for v in packaging]
+        qty = _agreement(a[1] for a in parsed if a)
+        if not qty and len({r['qty'] for r in matches if r['qty']}) == 1:
+            qty = vote('qty')
+        if not qty and strips and all(re.match(r'^(?:1/|[UITl]?)BRF-', v, re.I) for v in packaging):
+            singles = [line[2+2*len(base)+i].rstrip(',.') for line in strips]
+            if singles == ['1','1'] and not any(r['qty'] for r in matches):
+                qty = '1'
+        code = vote('code') or _agreement(a[2] for a in parsed if a)
+        pack = ''
+        if code.lower() == 'pakke':
+            pack = 'Pakke'
+        else:
+            pack = next((v for pattern,v in PACKAGES.items()
+                         if re.fullmatch(pattern,code,re.I)), '')
+        tunnel = vote('tunnel')
+        if not tunnel:
+            tunnel = _agreement(line[3+2*i] for line in strips)
+            if not re.fullmatch(r'[A-E](?:/[A-E])?|-',tunnel):
+                tunnel = ''
+        pg = vote('pg')
+        try:
+            bars = _agreement(_roman_group(page, box(-90,t-5,-70,t+4), dpi) for dpi in (350,400))
+            if bars:
+                pg = bars if not pg or pg==bars else ''
+        except (RuntimeError,ValueError,OSError):
+            pass
+        names, drafts = [], []
+        required = un in ('1987','1993','3077','3082')
+        for r in matches:
+            desc = re.sub(r'\bN[., ]*O[., ]*S[.,]*', 'N.O.S.', r['desc'], flags=re.I)
+            if NOS.search(desc):
+                required = True
+                name, _ = technical_name([desc],un)
+                names.append(name)
+                # A skewed ruling often eats only the closing parenthesis.
+                # Offer an unclosed simple list as a draft for review only.
+                tail = desc[NOS.search(desc).end():].strip().rstrip('’')
+                if (not name and tail.startswith('(') and
+                        re.fullmatch(r'[\w .+/-]+(?:, *[\w .+/-]+)+',tail[1:])):
+                    drafts.append(tail[1:].strip())
+        name = _agreement(names)
+        if not name and not any(names) and _agreement(drafts):
+            name = _agreement(drafts)
+            check_names = True
+        item = dict(un=un, qty=qty, pack=pack, kg=vote('kg'), pg=pg, pgAbsent=False,
+                    tunnel=tunnel, technicalName=name, nosRequired=required,
+                    slot='', sourceBox=[max(0,(x-415*s)/width),(cy-5*s)/height,
+                    min(1,(x+90*s)/width),min(1,(cy+14*s)/height)])
+        if not qty or not pack:
+            crop = _form_image(page,box(-410,t-5,-348,t+5),350)
+            buf = BytesIO()
+            crop.save(buf,format='PNG')
+            item['fieldImages'] = {'qty' if not qty else 'pack':b64encode(buf.getvalue()).decode('ascii')}
+        result['rows'].append(item)
+    if check_names:
+        notes.append('Utydelig sluttparentes. Avstem hele det foreslåtte N.O.S.-navnet mot originalen.')
+    result['note'] = ' '.join(notes)
+    return result
+
+
 def scan(page, times=None):
     if not engine(): raise ValueError('Språkfilen resources/tessdata/eng.traineddata mangler. Pakk ut hele programmet.')
     def at(dpi):
         start=perf_counter()
         tp=page.get_textpage_ocr(full=True,dpi=dpi,tessdata=str(DATA))
         if times is not None: times['ocr'] += perf_counter()-start
-        return parse(tp.extractWORDS(),page.rect.width,page.rect.height)
+        words = tp.extractWORDS()
+        header = _logistra_header(words, page.rect.width, page.rect.height)
+        if header:
+            forms.append((words, header))
+        result = parse(words, page.rect.width, page.rect.height)
+        evidence.append(weight_evidence(words, page.rect.width, page.rect.height, result))
+        return result
+    forms = []
+    evidence = []
     reads=[]
     def remember(dpi):
         result=at(dpi)
         # Consensus updates its input dictionaries. Preserve the original evidence.
         reads.append([row.copy() for row in result['rows']])
         return result
-    result=compare_reads(remember(215),remember(275),lambda:remember(310))
+    first, second = remember(215), remember(275)
+    if forms:
+        remember(310)
+        start=perf_counter()
+        result = _logistra(page, forms)
+        if times is not None: times['ocr'] += perf_counter()-start
+        return result
+    result=compare_reads(first,second,lambda:remember(310))
     start=perf_counter()
     recover_numbers(page,result,reads)
+    verify_disputed_numbers(page, result, reads, evidence)
     if times is not None: times['ocr'] += perf_counter()-start
     for row in result['rows']:row.pop('row_y',None)
     return result
@@ -276,6 +530,135 @@ def recover_numbers(page,result,reads):
             buf=BytesIO()
             original.save(buf,format='PNG')
             row.setdefault('fieldImages',{})[key]=b64encode(buf.getvalue()).decode('ascii')
+
+def printed_kg(text):
+    """Jotun prints two decimals, with optional thousands separators."""
+    match = re.fullmatch(r'(\d{1,3}(?:[.,]\d{3})*|\d+)[.,](\d{2})', text.strip(' |'))
+    if not match:
+        return None
+    value = Decimal(re.sub('[.,]', '', match[1]) + '.' + match[2])
+    return value if value > 0 else None
+
+
+def weight_evidence(words, width, height, result):
+    """Read only the net figure on this item's UN line and the header Total."""
+    rows = result['rows']
+    if not rows or result.get('layout') == 'waybill':
+        return None, []
+    bands = lines(words)
+    totals = []
+    for y, band in bands:
+        if not (.27*height < y < .40*height):
+            continue
+        if any(w[4].strip(':').lower() == 'total' and .63*width < w[0] < .85*width for w in band):
+            for cy, cells in bands:
+                if 6 < cy-y < 21:
+                    value = printed_kg(string([w for w in cells if .66*width < w[0] < .83*width]))
+                    if value is not None:
+                        totals.append(value)
+    nets = []
+    for i, row in enumerate(rows):
+        y = row['row_y']
+        stop = rows[i+1]['row_y'] if i+1 < len(rows) else height
+        # Do not pick up the next package, an address or a later subtotal.
+        candidates = []
+        for cy, cells in bands:
+            if not (5 < cy-y < 17 and cy < stop-4):
+                continue
+            label = string([w for w in cells if .104*width <= w[0] < .82*width])
+            code = re.match(r'UN\s*(\d{4})\b', label.strip(' |'), re.I)
+            if code and code[1] == row['un']:
+                candidates.append(printed_kg(string([w for w in cells if w[0] >= .82*width])))
+        nets.append(candidates[0] if len(candidates) == 1 else None)
+    return (totals[0] if len(totals) == 1 else None), nets
+
+
+def corroborated(values):
+    known = [v for v in values if v is not None]
+    return known[0] if len(known) >= 2 and len(set(known)) == 1 else None
+
+
+def choose_gross(values, crops, net, ceiling):
+    """Never invent a weight from a difference or substitute the net weight."""
+    possible = sorted((v for v in values if Decimal(v) > 0
+                      and (net is None or Decimal(v) >= net)
+                      and (ceiling is None or Decimal(v) <= ceiling)), key=Decimal)
+    if not possible:
+        return ''
+    # Smallest plausible gross is closest to net. When several fit, require
+    # both crop resolutions to back the choice as well.
+    if net is not None:
+        nearest = possible[0]
+        if len(possible) == 1 and nearest in crops:
+            return nearest
+        if crops[0] == crops[1] == nearest:
+            return nearest
+        return ''
+    if crops[0] == crops[1] and crops[0] in possible:
+        return crops[0]
+    return ''
+
+
+def verify_disputed_numbers(page, result, reads, evidence):
+    rows = result['rows']
+    if result['kind'] != 'ADR' or not rows or result.get('layout') == 'waybill':
+        return
+    if any(len(source) != len(rows) for source in reads):
+        result.update(review=True, note='Ulikt antall varelinjer. Avstem mot originalen.')
+        return
+    total = corroborated(t for t, _ in evidence)
+    # Non-ADR freight may be included in Total. Use it as an upper bound only.
+    # On multi-line forms the individually rounded weights can exceed the
+    # rounded document total by one hundredth. Never change the printed rows.
+    if total is not None and len(rows) > 1:
+        total += Decimal('0.01')
+    fixed = Decimal(0)
+    for i, row in enumerate(rows):
+        if row['kg'] and all(src[i]['kg'] == row['kg'] for src in reads):
+            fixed += Decimal(row['kg'])
+    uncertain = False
+    for i, row in enumerate(rows):
+        sources = [src[i] for src in reads]
+        aligned = row['un'] and row['pack'] and all(
+            r['un'] == row['un'] and r['pack'] == row['pack'] and abs(r['row_y']-row['row_y']) <= 2 for r in sources)
+        net = corroborated(n[i] for _, n in evidence if len(n) == len(rows)) if aligned else None
+        for key in ('qty','kg'):
+            values = {r[key] for r in sources if r[key]}
+            conflict = len(values) >= 2
+            below_net = key == 'kg' and row[key] and net is not None and Decimal(row[key]) < net
+            if not conflict and not below_net:
+                continue
+            original = row[key]
+            row[key] = ''
+            crop = None
+            if aligned:
+                try:
+                    crop = number_crop(page, row['row_y'], key, 350)
+                    checks = (read_number(crop, key, 350),
+                              read_number(number_crop(page, row['row_y'], key, 400), key, 400))
+                    if key == 'qty':
+                        if checks[0] == checks[1] == original:
+                            row[key] = original
+                    elif conflict:
+                        ceiling = total-fixed if total is not None else None
+                        row[key] = choose_gross(values, checks, net, ceiling)
+                except (RuntimeError, ValueError, OSError):
+                    pass
+            if row[key]:
+                row.get('fieldImages', {}).pop(key, None)
+                continue
+            uncertain = True
+            if crop is not None:
+                buf = BytesIO()
+                crop.save(buf, format='PNG')
+                row.setdefault('fieldImages', {})[key] = b64encode(buf.getvalue()).decode('ascii')
+    if uncertain:
+        result['review'] = True
+        result['note'] += ' Ulike tall ved OCR. Kontroller antall og bruttovekt mot originalen.'
+    if total is not None and sum(Decimal(r['kg']) for r in rows if r['kg']) > total:
+        result.update(review=True, note=result['note'] +
+                      ' Summen av bruttovektene er høyere enn oppgitt totalvekt. Kontroller varelinjene.')
+
 
 def compare_reads(a,b,read_again):
     # Only compare individual fields when the reads agree on the row boundaries.
