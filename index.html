@@ -167,13 +167,13 @@ fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{wi
 #templateRoutes button[aria-pressed=true] small{color:#d9f1ff}
 header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{background:#213f56;box-shadow:none}
 @media(max-width:640px){header .brand{padding:9px 0 2px}header nav{display:grid;grid-template-columns:1fr 1.12fr .95fr .75fr;width:100%}header nav button{text-align:center;padding:8px 3px;font-size:13px}}
-</style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="mailTab" aria-pressed="false" aria-controls="mailPanel">Send mail</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
+</style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="mailTab" aria-pressed="false" aria-controls="mailPanel">Send E-post</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
 <div id="notice" role="alert"></div>
 
 <section id="saved" hidden><div class="archiveHeader"><div><h2>Lagrede lastekort</h2><p>Last ned ferdige lastekort fra de siste 30 dagene.</p></div><label>Søk i arkivet<input type="search" id="archiveSearch" placeholder="Avsender, dato, destinasjon eller nummer"></label></div><p id="archiveCount" role="status"></p><div id="archiveList"></div></section>
 <section id="mailPanel" hidden>
  <div class="archiveHeader">
-  <div><h2>Send mail</h2><p>Velg destinasjon og fyll inn nummeret for å åpne et utkast i Outlook.</p></div>
+  <div><h2>Send E-post</h2><p>Velg destinasjon og fyll inn nummeret for å åpne et utkast i Outlook.</p></div>
  </div>
  <div class="mailGrid">
   <div class="mailFields">
