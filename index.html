@@ -135,18 +135,103 @@ body{background:#edf4f8}header{background:#0c273e;border:0;padding-block:0;justi
 @media(max-width:1080px){#adminTools .workerPanel{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:705px){.workerControl{grid-template-columns:minmax(0,1fr)}#workerChoice{grid-template-columns:repeat(5,minmax(0,1fr))}#workerChoice span{min-width:0}}
 fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{width:100%;min-width:0;font:inherit;font-weight:450;border:1px solid #b6c6d2;border-radius:7px;padding:8px 11px;resize:vertical;color:var(--ink)}
-</style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
+#mailPanel{border-top:5px solid #ef555c;padding:clamp(16px,2.5vw,34px)}
+.mailGrid{display:grid;grid-template-columns:minmax(260px,2fr) minmax(0,3fr);gap:clamp(18px,3vw,48px);margin-top:24px;align-items:start}
+.mailFields,.mailFields label{display:grid;gap:14px;min-width:0}
+.mailFields label{margin:0;gap:6px;font-size:14px}
+.mailFields input,.mailFields select,.mailFields textarea{width:100%;padding:11px;font-size:16px}
+.mailFields textarea{border:1px solid #b6c6d2;border-radius:7px;resize:vertical;color:var(--ink);font:400 16px/1.45 "Segoe UI",sans-serif}
+.mailFields small,.mailLook p{color:var(--muted);font-weight:400;font-size:14px}
+.mailFields p{margin:0}.mailFields p:empty{display:none}
+.mailLook button{color:#175479;border:1px solid #b7ccdc;background:#eef6fb;width:100%}
+.mailLook p:not(:empty){margin-top:8px}.mailLook #usePrevious{margin-top:8px;background:#fff9ed;border-color:#dbb375;color:#764414}
+#mailStatus{color:#9b411a;font-size:14px}
+#openMail{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;background:#006d62;color:white;text-decoration:none;border-radius:8px;font-weight:650}
+#openMail:hover{background:#005a51}#openMail[aria-disabled=true]{background:#e1e9ee;color:#506477;cursor:not-allowed}
+.mailPreview{background:#f4f8fa;border:1px solid #cbdce6;border-radius:12px;overflow:hidden;overflow-wrap:anywhere}
+.mailPreview h3{margin:0;font-size:17px;padding:16px 22px;border-bottom:1px solid #d8e3ea}
+.mailPreview dl{display:grid;grid-template-columns:auto 1fr;gap:14px 24px;margin:0;padding:22px;font-size:15px}
+.mailPreview dt{color:#526a7b}.mailPreview dd{margin:0}#previewSubject{font-weight:650}
+#previewBody{background:white;white-space:pre-wrap;min-height:160px;padding:22px;border-top:1px solid #d8e3ea}
+#previewBody.empty{color:#607586;font-size:14px}
+#mailSettingsPanel .mailGrid{grid-template-columns:minmax(180px,1fr) minmax(0,3fr);max-width:1120px}
+#templateRoutes{display:grid;gap:8px}#templateRoutes button{text-align:left;padding:12px 16px;font-size:16px}
+#templateRoutes small{display:block;font-size:13px;font-weight:400;opacity:.88}
+#templateRoutes button[aria-pressed=true]{background:#103950;color:white;border-color:#103950}
+.mailFields code,#exampleSubject{background:#e9f3f7;color:#194967;border-radius:6px;padding:2px 5px}
+#exampleSubject{overflow-wrap:anywhere;padding:12px;font-weight:600}
+.mailSave{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#mailSaved{color:#0a655c}
+.adminTabs{flex-wrap:wrap}
+@media(max-width:800px){.mailGrid,#mailSettingsPanel .mailGrid{grid-template-columns:minmax(0,1fr)}#templateRoutes{grid-template-columns:repeat(2,minmax(0,1fr))}.mailPreview dl{gap:12px}.mailPreview dl,#previewBody{padding:16px}#templateRoutes button{padding:9px}header nav{max-width:100%}}
+#templateRoutes button[aria-pressed=true] small{color:#d9f1ff}
+header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{background:#213f56;box-shadow:none}
+@media(max-width:640px){header .brand{padding:9px 0 2px}header nav{display:grid;grid-template-columns:1fr 1.12fr .95fr .75fr;width:100%}header nav button{text-align:center;padding:8px 3px;font-size:13px}}
+</style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="mailTab" aria-pressed="false" aria-controls="mailPanel">Send mail</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
 <div id="notice" role="alert"></div>
 
 <section id="saved" hidden><div class="archiveHeader"><div><h2>Lagrede lastekort</h2><p>Last ned ferdige lastekort fra de siste 30 dagene.</p></div><label>Søk i arkivet<input type="search" id="archiveSearch" placeholder="Avsender, dato, destinasjon eller nummer"></label></div><p id="archiveCount" role="status"></p><div id="archiveList"></div></section>
+<section id="mailPanel" hidden>
+ <div class="archiveHeader">
+  <div><h2>Send mail</h2><p>Velg destinasjon og fyll inn nummeret for å åpne et utkast i Outlook.</p></div>
+ </div>
+ <div class="mailGrid">
+  <div class="mailFields">
+   <label>Destinasjon<select id="mailDest" disabled><option value="">Velg destinasjon</option></select></label>
+   <label><span id="unitLabel">Container- eller trallenummer</span><input id="mailNumber" type="text" maxlength="64" autocomplete="off" placeholder="Skriv inn nummer" disabled></label>
+   <div class="mailLook">
+    <button id="lookupNumber" disabled>Hent siste nummer fra lagrede lastekort</button>
+    <p id="lookupStatus" role="status"></p>
+    <button id="usePrevious" hidden></button>
+   </div>
+   <p id="mailStatus" role="status"></p>
+   <a id="openMail" target="_blank" rel="noopener noreferrer" aria-disabled="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+    Åpne i Outlook
+   </a>
+   <small>Legg ved det skannede lastekortet i Outlook før du sender. Bruk Outlook som standard e-postapp.</small>
+  </div>
+  <div class="mailPreview">
+   <h3>Forhåndsvisning</h3>
+   <dl>
+    <dt>Til</dt><dd id="previewTo">–</dd>
+    <dt>Kopi</dt><dd id="previewCc">–</dd>
+    <dt>Emne</dt><dd id="previewSubject">–</dd>
+   </dl>
+   <div id="previewBody">Velg en destinasjon for å se e-posten.</div>
+  </div>
+ </div>
+</section>
 <section id="adminPanel" hidden><div class="panelHeading"><h2><span aria-hidden="true">⚙</span> Administrasjon</h2><img class="panelTruck" src="/bilder/transport.webp" alt=""></div>
 <form id="login"><label>Brukernavn<input id="user" value="admin" autocomplete="username" required></label><label>Passord<input id="pass" type="password" autocomplete="current-password" required></label><button class="primary">Logg inn</button></form>
 <div id="adminMenu" hidden>
  <div class="adminTabs" role="group" aria-label="Velg administrasjonsside">
   <button id="settingsTab" aria-pressed="true" aria-controls="adminTools">Innstillinger</button>
+  <button id="mailSettingsTab" aria-pressed="false" aria-controls="mailSettingsPanel">Mail Settings</button>
   <button id="statsTab" aria-pressed="false" aria-controls="statsPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z"/></svg>Statistikk</button>
  </div>
  <button id="logout">Logg ut</button>
+</div>
+<div id="mailSettingsPanel" hidden>
+ <div class="archiveHeader">
+  <div><h2>Mail Settings</h2><p>Tilpass e-posten for hver destinasjon. Fyll inn mottaker for å gjøre en destinasjon klar til bruk.</p></div>
+  <button id="importMail">Importer mottakere</button>
+  <input type="file" id="mailFile" accept=".json,application/json" hidden>
+ </div>
+ <div id="mailEditor" hidden>
+  <div class="mailGrid">
+   <div id="templateRoutes" role="group" aria-label="Velg destinasjon"></div>
+   <div class="mailFields">
+    <label>Enhet<select id="editUnit"><option>Container</option><option>Tralle</option></select></label>
+    <label>Til<input id="editTo" autocomplete="off" maxlength="1500" placeholder="Skill flere adresser med komma"></label>
+    <label>Kopi (CC)<input id="editCc" autocomplete="off" maxlength="1500" placeholder="Valgfritt"></label>
+    <label>Emne<input id="editSubject" maxlength="250"></label>
+    <label>Melding<textarea rows="6" id="editBody" maxlength="4000" placeholder="Valgfri melding"></textarea></label>
+    <small>Bruk <code>{nummer}</code>, <code>{type}</code> og <code>{destinasjon}</code> i emne og melding. Eksempel med nummer 2377</small>
+    <div id="exampleSubject"></div>
+    <div class="mailSave"><button id="saveMail" class="primary">Lagre endringer</button><span role="status" id="mailSaved"></span></div>
+   </div>
+  </div>
+ </div>
 </div>
 <div id="statsPanel" hidden>
  <div class="statsIntro"><div><h2>Ressursbruk</h2><p>Appen og OCR-prosessene på denne serveren.</p></div>
@@ -402,7 +487,7 @@ function refresh(){showSkips();const n=pages.filter(done).length;$('status').tex
  $('summary').textContent=ready?'Alle sider er behandlet.':$('status').textContent}
 function dirty(){pages[index].autoSkipped=false;pages[index].edited=true;pages[index].approved=false;pages[index].excluded=false;refresh();mark()}
 function hints(){const p=pages[index];$('proposal').textContent='Foreslått ark: '+(routed(p).sheet||'Velg manuelt');const unknown=/^\d{4}$/.test(p.post.trim())&&['NORWAY','NORGE','NO','N'].includes(p.land.trim().toUpperCase())&&!config.ruter[p.post.trim()];$('warn').textContent=unknown?'Postnummer '+(p.post||'(mangler)')+' har ingen destinasjon. Er dette lokalt gods, eller vil du velge ark?':'';$('choose').hidden=!unknown||!!p.dest}
-function controls(disabled){for(const id of ['prev','next','nav','backSummary','checkPage','start','append','moreFiles','import','autoTab','manualTab','savedTab'])$(id).disabled=disabled;$('form').inert=disabled;$('new').inert=disabled;updateStart()}
+function controls(disabled){for(const id of ['prev','next','nav','backSummary','checkPage','start','append','moreFiles','import','autoTab','manualTab','savedTab','mailTab'])$(id).disabled=disabled;$('form').inert=disabled;$('new').inert=disabled;updateStart()}
 const pageDelay=100;
 let session=null, navigation=null, showPreviews=true;
 function startClock(started){
@@ -724,7 +809,7 @@ let auth='',zoneData={},zoneSnapshot={};
 async function adminRequest(url,options={}){
  const r=await fetch(url,{...options,headers:{...options.headers,'X-Lastekort-Admin':auth}});
  if(r.status===401||r.status===403){logout();throw Error('Feil brukernavn eller passord.')}
- if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.detail||'Forespørselen mislyktes.')}
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Object.assign(Error(e.detail||'Forespørselen mislyktes.'),{status:r.status})}
  return r
 }
 let statsTimer=0,statsRequest=null;
@@ -832,17 +917,24 @@ async function pollStats(){
   }
  }
 }
-function adminView(stats){
+function adminView(stats,mail=false){
+ $('mailSettingsPanel').hidden=!auth||!mail;
+ $('mailSettingsTab').setAttribute('aria-pressed',mail);
+ if(!mail)editRequest++;
  stopStats();
  $('adminMenu').hidden=!auth;$('login').hidden=!!auth;
- $('adminTools').hidden=!auth||stats;$('statsPanel').hidden=!auth||!stats;
- $('settingsTab').setAttribute('aria-pressed',!stats);$('statsTab').setAttribute('aria-pressed',stats);
+ $('adminTools').hidden=!auth||stats||mail;$('statsPanel').hidden=!auth||!stats;
+ $('settingsTab').setAttribute('aria-pressed',!stats&&!mail);$('statsTab').setAttribute('aria-pressed',stats);
  if(stats)pollStats()
 }
 action('settingsTab',()=>adminView(false));action('statsTab',()=>adminView(true));
+action('mailSettingsTab',async()=>{
+ if(!$('mailSettingsPanel').hidden&&!$('mailEditor').hidden)return;
+ adminView(false,true);await editTemplates()
+});
 action('refreshStats',pollStats);
 document.addEventListener('visibilitychange',()=>{if(statsVisible())pollStats();else stopStats()});
-function logout(){auth='';zoneData={};zoneSnapshot={};adminView(false);$('pass').value='';$('routeMsg').textContent=''}
+function logout(){mailDirty=false;editMail=null;auth='';zoneData={};zoneSnapshot={};adminView(false);$('pass').value='';$('routeMsg').textContent=''}
 async function loadAdmin(){
  const data=await(await adminRequest('/admin')).json();zoneData=data.postnumre;zoneSnapshot=data.soner;
  const map=$('zoneMap');map.replaceChildren();
@@ -978,24 +1070,187 @@ function drawArchive(){
  if(!count)list.textContent=query?'Ingen lastekort passer til søket.':'Ingen lagrede lastekort de siste 30 dagene.'
 }
 $('archiveSearch').oninput=drawArchive;
+// The Windows mail handler composes the draft. Nothing is sent by Lastekort.
+let mailRoutes={}, mailRequest=0, lookupRequest=0, olderNumber='';
+const mailTemplate=(template,dest,type,number)=>template.replace(/\{(nummer|type|destinasjon)\}/g,
+ (_,key)=>({nummer:number,type,destinasjon:dest})[key]);
+function encodedAddresses(list){
+ return list.split(',').map(v=>encodeURIComponent(v.trim()).replace(/%40/g,'@')).join(',')
+}
+function draft(){
+ const dest=$('mailDest').value, row=mailRoutes[dest], number=$('mailNumber').value.trim();
+ const text=field=>row?mailTemplate(row[field],dest,row.type,number||'…'):'';
+ const subject=text('subject'), body=text('body');
+ $('previewTo').textContent=row?.to||'–';$('previewCc').textContent=row?.cc||'–';
+ $('previewSubject').textContent=subject||'–';
+ $('previewBody').textContent=body||(row?'Ingen melding i malen.':'Velg en destinasjon for å se e-posten.');
+ $('previewBody').classList.toggle('empty',!body);
+ const link=$('openMail');
+ link.removeAttribute('href');link.setAttribute('aria-disabled','true');
+ $('mailStatus').textContent=row&&!row.to?'Mottaker mangler for '+dest+'. Legg inn adressen i Admin → Mail Settings.':'';
+ if(!row?.to||!number)return;
+ if(/[\u0000-\u001f\u007f]/.test(number)){
+  $('mailStatus').textContent='Kontroller nummeret.';return
+ }
+ const fields=['subject='+encodeURIComponent(subject)];
+ if(row.cc)fields.push('cc='+encodedAddresses(row.cc));
+ if(body)fields.push('body='+encodeURIComponent(body.replace(/\n/g,'\r\n')));
+ link.href='mailto:'+encodedAddresses(row.to)+'?'+fields.join('&');
+ link.setAttribute('aria-disabled','false');
+ if(link.href.length>2000)$('mailStatus').textContent='Lang e-post. Kontroller at hele teksten ble med i Outlook.'
+}
+function clearLookup(){
+ lookupRequest++;olderNumber='';$('usePrevious').hidden=true;$('lookupStatus').textContent='';
+ $('lookupNumber').disabled=!$('mailDest').value
+}
+function changeMailRoute(){
+ clearLookup();
+ const route=mailRoutes[$('mailDest').value];
+ $('unitLabel').textContent=route?route.type+'nummer':'Container- eller trallenummer';
+ $('mailNumber').value='';$('mailNumber').disabled=!route;draft()
+}
+async function openComposer(){
+ const request=++mailRequest, select=$('mailDest');
+ mailRoutes={};select.disabled=true;select.replaceChildren();option(select,'','Velg destinasjon');
+ changeMailRoute();
+ const data=await(await api('/mail/settings',{cache:'no-store'})).json();
+ if(request!==mailRequest||$('mailPanel').hidden)return;
+ mailRoutes=data.routes;
+ for(const dest of Object.keys(mailRoutes))option(select,dest,dest);
+ select.disabled=false
+}
+$('mailDest').onchange=changeMailRoute;
+$('mailNumber').oninput=()=>{clearLookup();draft()};
+function archiveUnit(entry,dest){
+ const names=new Set([dest.toLowerCase()]);
+ if(dest==='Trondheim')names.add('tr.heim');
+ for(const [sheet,alias] of Object.entries(config?.aliases||{})){
+  if(alias.toLowerCase()===dest.toLowerCase())names.add(sheet.toLowerCase())
+ }
+ for(const label of (entry.ruter||'').split(/\),\s+(?=[^,()]+\s+\()/)){
+  const pos=label.indexOf(' (');
+  if(pos<1||!names.has(label.slice(0,pos).trim().toLowerCase()))continue;
+  const unit=label.slice(pos+2).replace(/\)$/,'').trim();
+  if(unit&&unit.length<=64&&!/[\u0000-\u001f\u007f]/.test(unit))return unit
+ }
+ return ''
+}
+action('lookupNumber',async()=>{
+ clearLookup();
+ const dest=$('mailDest').value, request=lookupRequest;
+ const status=$('lookupStatus');
+ $('lookupNumber').disabled=true;status.textContent='Henter fra arkivet …';
+ try{
+  const history=await(await api('/arkiv',{cache:'no-store'})).json();
+  if(request!==lookupRequest)return;
+  // /arkiv is sorted newest first, including ties within the same second.
+  for(const entry of history){
+   const number=archiveUnit(entry,dest);
+   if(!number)continue;
+   const date=new Date(entry.tid*1000);
+   const stamp=archiveDay.format(date)+' kl. '+archiveTime.format(date);
+   if(archiveDay.format(date)!==archiveDay.format(new Date())){
+    status.textContent='Ingen lagrede lastekort for '+dest+' i dag. Sist lagret '+stamp+'.';
+    olderNumber=number;$('usePrevious').textContent='Bruk tidligere nummer '+number;$('usePrevious').hidden=false
+   }else{
+    $('mailNumber').value=number;status.textContent='Hentet fra '+dest+' · '+stamp;draft()
+   }
+   return
+  }
+  status.textContent='Fant ingen lagrede lastekort for '+dest+'. Skriv inn nummeret manuelt.'
+ }catch(err){if(request===lookupRequest)status.textContent=err.message}
+ finally{if(request===lookupRequest)$('lookupNumber').disabled=false}
+});
+action('usePrevious',()=>{
+ if(!olderNumber)return;
+ $('mailNumber').value=olderNumber;olderNumber='';$('usePrevious').hidden=true;draft()
+});
+
+let editMail=null,editRoute='',editRequest=0,mailDirty=false;
+const mailInputs={type:'editUnit',to:'editTo',cc:'editCc',subject:'editSubject',body:'editBody'};
+function renderMailTabs(){
+ for(const button of $('templateRoutes').children){
+  const name=button.dataset.route, row=editMail.routes[name];
+  button.setAttribute('aria-pressed',name===editRoute);
+  button.lastChild.textContent=row.to.trim()?row.type:'Mangler mottaker'
+ }
+ const row=editMail.routes[editRoute];
+ $('exampleSubject').textContent=mailTemplate(row.subject,editRoute,row.type,'2377')
+}
+function showMailEditor(name){
+ editRoute=name;
+ for(const [key,id] of Object.entries(mailInputs))$(id).value=editMail.routes[name][key];
+ renderMailTabs()
+}
+for(const [key,id] of Object.entries(mailInputs)){
+ $(id).oninput=()=>{
+  editMail.routes[editRoute][key]=$(id).value;
+  mailDirty=true;$('mailSaved').textContent='Ulagrede endringer';renderMailTabs()
+ }
+}
+async function editTemplates(){
+ if(mailDirty&&editMail){$('mailEditor').hidden=false;return}
+ const request=++editRequest;
+ $('mailEditor').hidden=true;$('importMail').disabled=true;$('mailSaved').textContent='';
+ const data=await(await api('/mail/settings',{cache:'no-store'})).json();
+ if(request!==editRequest||!auth||$('mailSettingsPanel').hidden)return;
+ editMail=data;
+ const names=Object.keys(data.routes), tabs=$('templateRoutes');
+ tabs.replaceChildren();
+ for(const name of names){
+  const btn=el('button');btn.textContent=name;btn.dataset.route=name;btn.append(el('small'));
+  btn.onclick=()=>showMailEditor(name);tabs.append(btn)
+ }
+ showMailEditor(names[0]);$('mailEditor').hidden=false;$('importMail').disabled=false
+}
+action('importMail',()=>$('mailFile').click());
+$('mailFile').onchange=async()=>{
+ const file=$('mailFile').files[0],state=editMail;$('mailFile').value='';
+ if(!file||!state)return;
+ try{
+  if(file.size>50000)throw Error();
+  const data=JSON.parse(await file.text()), names=Object.keys(data);
+  if(state!==editMail||!auth)return;
+  if(!names.length||names.some(n=>!Object.hasOwn(state.routes,n)||typeof data[n]?.to!=='string'||typeof data[n]?.cc!=='string'))throw Error();
+  if(!confirm('Erstatte Til og Kopi for '+names.join(', ')+'? Trykk Lagre endringer etter kontroll.'))return;
+  for(const n of names){state.routes[n].to=data[n].to;state.routes[n].cc=data[n].cc}
+  mailDirty=true;showMailEditor(names[0]);$('mailSaved').textContent='Mottakere importert. Kontroller og lagre endringene.'
+ }catch{notice('Kontroller at du valgte riktig JSON-fil for mottakere.')}
+};
+action('saveMail',async()=>{
+ const state=editMail;
+ if(!state||!auth)return;
+ $('mailEditor').inert=true;$('importMail').disabled=true;
+ try{
+  const data=await(await adminRequest('/admin/mail',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)})).json();
+  if(editMail!==state||!auth)return;
+  mailDirty=false;editMail=data;showMailEditor(editRoute);$('mailSaved').textContent='Endringene er lagret.'
+ }catch(err){
+  if(err.status===409)mailDirty=false;
+  throw err
+ }finally{$('mailEditor').inert=false;$('importMail').disabled=false}
+});
+
 async function tab(name){
- const archive=name==='saved',admin=name==='admin',working=!archive&&!admin,isManual=name==='manual';
+ const archive=name==='saved',admin=name==='admin',mail=name==='mail',working=!archive&&!admin&&!mail,isManual=name==='manual';
  if(working&&job&&manual!==isManual){
    if(!confirm('Avslutte gjeldende jobb og bytte arbeidsmåte?'))return;
    forgetJob()
  }
  if(working)manual=isManual;$('newTab').setAttribute('aria-pressed',working);
- for(const [id,selected] of [['autoTab',working&&!manual],['manualTab',working&&manual],['savedTab',archive],['adminTab',admin]])$(id).setAttribute('aria-pressed',selected);
+ for(const [id,selected] of [['autoTab',working&&!manual],['manualTab',working&&manual],['savedTab',archive],['mailTab',mail],['adminTab',admin]])$(id).setAttribute('aria-pressed',selected);
+ $('mailPanel').hidden=!mail;lookupRequest++;mailRequest++;
  $('adminPanel').hidden=!admin;$('registration').hidden=!working;$('saved').hidden=!archive;
  if(statsVisible())pollStats();else stopStats();
  $('modeInfo').textContent=manual?'Se foreslått ark, velg plassering og godkjenn eller utelat hver side.':'Komplette sider behandles automatisk. Appen stopper ved felt som må kontrolleres.';
+ if(mail)await openComposer();
  if(archive){
    archiveRows=[];$('archiveCount').textContent='';$('archiveList').textContent='Henter arkivet …';
    archiveRows=await(await api('/arkiv')).json();drawArchive()
 
  }
 }
-action('adminTab',()=>tab('admin'));action('autoTab',()=>tab('auto'));action('manualTab',()=>tab('manual'));action('savedTab',()=>tab('saved'));
+action('mailTab',()=>tab('mail'));action('adminTab',()=>tab('admin'));action('autoTab',()=>tab('auto'));action('manualTab',()=>tab('manual'));action('savedTab',()=>tab('saved'));
 window.onbeforeunload=e=>{if(job){e.preventDefault();e.returnValue=''}};
 setup().catch(e=>notice(e.message));
 </script></html>

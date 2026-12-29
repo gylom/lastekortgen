@@ -87,6 +87,7 @@ if __name__ != '__mp_main__':
         con.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
         con.execute("INSERT OR IGNORE INTO settings VALUES ('skip_local',1)")
         con.execute("INSERT OR IGNORE INTO settings VALUES ('show_previews',1)")
+        con.execute("CREATE TABLE IF NOT EXISTS mail_settings (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, templates TEXT NOT NULL)")
         choice = con.execute("SELECT value FROM settings WHERE key='ocr_workers'").fetchone()
         if choice and type(choice[0]) is int and 1 <= choice[0] <= MAX_WORKERS:
             scans.configure(choice[0])
@@ -252,6 +253,85 @@ def without_attachment(job:str,position:int,expected:int):
     measurements.prepare(folder,manifest(folder),perf_counter()-started,scans.workers,
                          previous=job,removed=(sum(e['count'] for e in entries[:position]),entries[position]['count']))
     return result
+
+# Addresses and message text stay in the private settings database.
+MAIL_ROUTES = ('Bergen', 'Stavanger', 'Oslo', 'Trondheim')
+MAIL_FIELDS = {'type': 12, 'to': 1500, 'cc': 1500, 'subject': 250, 'body': 4000}
+
+
+def default_mail():
+    return {name: {
+        'type': 'Tralle' if name == 'Stavanger' else 'Container',
+        'to': '', 'cc': '', 'body': '',
+        'subject': 'FG | SANDEFJORD - ' + ('ALNABRU' if name == 'Oslo' else name.upper())
+                   + ' | {type}: {nummer}',
+    } for name in MAIL_ROUTES}
+
+
+def mail_addresses(text):
+    addresses = []
+    for item in re.split('[,;]', text):
+        address = item.strip()
+        if not address:
+            continue
+        if len(address) > 254 or not re.fullmatch(
+                r"[A-Za-z0-9_+'-]+(?:\.[A-Za-z0-9_+'-]+)*@"
+                r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", address):
+            raise ValueError('Kontroller e-postadressene. Skill flere adresser med komma.')
+        addresses.append(address)
+    return ', '.join(addresses)
+
+
+def validate_mail(routes):
+    if not isinstance(routes, dict) or set(routes) != set(MAIL_ROUTES):
+        raise ValueError('Ugyldige e-postdestinasjoner.')
+    result = {}
+    for name in MAIL_ROUTES:
+        row = routes[name]
+        if not isinstance(row, dict) or set(row) != set(MAIL_FIELDS):
+            raise ValueError(f'Ugyldig e-postmal for {name}.')
+        fields = {}
+        for key, limit in MAIL_FIELDS.items():
+            value = row[key]
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError(f'Kontroller lengden på {key} for {name}. Maks {limit} tegn.')
+            if key == 'body':
+                value = value.replace('\r\n','\n').replace('\r','\n')
+            if re.search(r'[\x00-\x1f\x7f]', value.replace('\n','') if key == 'body' else value):
+                raise ValueError(f'Ugyldig tegn i {key} for {name}.')
+            if key in ('to', 'cc'):
+                value = mail_addresses(value)
+                if len(value) > limit:
+                    raise ValueError(f'For mange adresser for {name}.')
+            fields[key] = value if key == 'body' else value.strip()
+        if fields['type'] not in ('Tralle','Container') or not fields['subject']:
+            raise ValueError(f'Kontroller enhet og emne for {name}.')
+        result[name] = fields
+    return result
+
+
+@app.get('/mail/settings')
+def read_mail():
+    with sqlite3.connect(kort.DB) as con:
+        row = con.execute('SELECT revision, templates FROM mail_settings WHERE id=1').fetchone()
+    return JSONResponse(dict(revision=row[0] if row else 0,
+                             routes=json.loads(row[1]) if row else default_mail()),
+                        headers={'Cache-Control':'no-store'})
+
+
+@app.put('/admin/mail', dependencies=[Depends(admin)])
+def save_mail(body: dict):
+    templates = validate_mail(body.get('routes'))
+    revision = body.get('revision')
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('BEGIN IMMEDIATE')
+        row = con.execute('SELECT revision FROM mail_settings WHERE id=1').fetchone()
+        if type(revision) is not int or revision != (row[0] if row else 0):
+            raise HTTPException(409, 'En annen administrator har lagret endringer. Åpne Mail Settings på nytt.')
+        con.execute('INSERT OR REPLACE INTO mail_settings (id, revision, templates) VALUES (1, ?, ?)',
+                    (revision + 1, json.dumps(templates, ensure_ascii=False)))
+    return dict(revision=revision+1, routes=templates)
+
 
 @app.get('/admin/statistikk',dependencies=[Depends(admin)])
 def stats():
