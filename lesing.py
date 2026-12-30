@@ -599,6 +599,64 @@ def choose_gross(values, crops, net, ceiling):
     return ''
 
 
+def gross_sum(rows):
+    return sum((Decimal(row['kg']) for row in rows if row['kg']), Decimal(0))
+
+
+def recheck_overweight(page, rows, limit, nets, checks):
+    """Check all gross fields before changing any of them. Never infer kg from Total."""
+    previous_checks = set(checks)
+    for i, row in enumerate(rows):
+        if i in checks:  # Both crops were already read during disagreement handling.
+            continue
+        readings = []
+        for dpi in (350, 400):
+            try:
+                crop = number_crop(page, row['row_y'], 'kg', dpi)
+                readings.append(read_number(crop, 'kg', dpi))
+            except (RuntimeError, ValueError, OSError):
+                readings.append('')
+        checks[i] = tuple(readings)
+
+    current = gross_sum(rows)
+    change = None
+    for i, row in enumerate(rows):
+        first, second = checks[i]
+        kg = row['kg']
+        if not kg or Decimal(kg) <= 0:
+            return False
+        if current <= limit:
+            # The normal dispute check may already have resolved the excess
+            # using net and the remaining weight. Keep that decision only if
+            # the field itself supports it. Never make a further reduction.
+            if kg not in (first, second) or (i not in previous_checks and first != second):
+                return False
+            continue
+        if not first or first != second:
+            return False
+        if first == kg:
+            continue
+        # A new correction requires one unambiguous row, two matching
+        # field reads and independent net evidence from that same UN line.
+        net = nets[i]
+        candidate = printed_kg(first)
+        if (change is not None or net is None or candidate is None
+                or candidate < net or candidate >= Decimal(kg)):
+            return False
+        change = (i, first)
+
+    if current <= limit:
+        return True
+    if change is None:
+        return False
+    i, kg = change
+    if current - Decimal(rows[i]['kg']) + Decimal(kg) > limit:
+        return False
+    rows[i]['kg'] = kg
+    rows[i].get('fieldImages', {}).pop('kg', None)
+    return True
+
+
 def verify_disputed_numbers(page, result, reads, evidence):
     rows = result['rows']
     if result['kind'] != 'ADR' or not rows or result.get('layout') == 'waybill':
@@ -612,6 +670,9 @@ def verify_disputed_numbers(page, result, reads, evidence):
     # rounded document total by one hundredth. Never change the printed rows.
     if total is not None and len(rows) > 1:
         total += Decimal('0.01')
+    initially_over = total is not None and gross_sum(rows) > total
+    gross_checks = {}
+    nets = []
     fixed = Decimal(0)
     for i, row in enumerate(rows):
         if row['kg'] and all(src[i]['kg'] == row['kg'] for src in reads):
@@ -622,6 +683,7 @@ def verify_disputed_numbers(page, result, reads, evidence):
         aligned = row['un'] and row['pack'] and all(
             r['un'] == row['un'] and r['pack'] == row['pack'] and abs(r['row_y']-row['row_y']) <= 2 for r in sources)
         net = corroborated(n[i] for _, n in evidence if len(n) == len(rows)) if aligned else None
+        nets.append(net)
         for key in ('qty','kg'):
             values = {r[key] for r in sources if r[key]}
             conflict = len(values) >= 2
@@ -636,6 +698,8 @@ def verify_disputed_numbers(page, result, reads, evidence):
                     crop = number_crop(page, row['row_y'], key, 350)
                     checks = (read_number(crop, key, 350),
                               read_number(number_crop(page, row['row_y'], key, 400), key, 400))
+                    if key == 'kg':
+                        gross_checks[i] = checks
                     if key == 'qty':
                         if checks[0] == checks[1] == original:
                             row[key] = original
@@ -655,9 +719,12 @@ def verify_disputed_numbers(page, result, reads, evidence):
     if uncertain:
         result['review'] = True
         result['note'] += ' Ulike tall ved OCR. Kontroller antall og bruttovekt mot originalen.'
-    if total is not None and sum(Decimal(r['kg']) for r in rows if r['kg']) > total:
-        result.update(review=True, note=result['note'] +
-                      ' Summen av bruttovektene er høyere enn oppgitt totalvekt. Kontroller varelinjene.')
+    if total is not None and (initially_over or gross_sum(rows) > total):
+        if not recheck_overweight(page, rows, total, nets, gross_checks):
+            result['review'] = True
+            if gross_sum(rows) > total:
+                result['note'] += ' Summen av bruttovektene er høyere enn oppgitt totalvekt.'
+            result['note'] += ' Kontroller bruttovektene mot originalen etter ekstra avlesning.'
 
 
 def compare_reads(a,b,read_again):
