@@ -167,6 +167,32 @@ fieldset.line label.technical-name{grid-column:1/-1} .technical-name textarea{wi
 #templateRoutes button[aria-pressed=true] small{color:#d9f1ff}
 header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{background:#213f56;box-shadow:none}
 @media(max-width:640px){header .brand{padding:9px 0 2px}header nav{display:grid;grid-template-columns:1fr 1.12fr .95fr .75fr;width:100%}header nav button{text-align:center;padding:8px 3px;font-size:13px}}
+#mailSettingsPanel .mailGrid{grid-template-columns:minmax(265px,1fr) minmax(0,2.5fr);max-width:1250px;gap:clamp(15px,2.5vw,34px)}
+.mailSidebar,.mailSidebar form,.mailSidebar label,.routePair{display:grid;gap:10px;min-width:0}
+.mailSidebar label{margin:0}
+.mailSidebar form{padding:12px;background:#f4f8fa;border:1px solid #c9dce6;border-radius:10px}
+#addMailRoute{border:1px solid #9fbfc9;color:#075d59;background:#edf8f6;padding:11px}
+#newMailError,#routeStatus.alert{color:#9e431d}
+#newMailError:empty{display:none}
+#templateRoutes{max-height:675px;overflow-y:auto;gap:5px;grid-template-columns:minmax(0,1fr)}
+#templateRoutes button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:10px 12px;overflow-wrap:anywhere}
+#templateRoutes small{grid-column:1/-1;line-height:1.15}
+#templateRoutes span{padding:2px 8px;border-radius:12px;color:#485966;background:#e2e8ed;font-size:12px}
+#templateRoutes span.on{color:#065c40;background:#d1f4e7}
+.routeHeading,.routeSwitch{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.routeHeading h3{margin:0;font-size:22px;overflow-wrap:anywhere}
+.routeSwitch{gap:4px;padding:3px;background:#edf3f7;border-radius:10px}
+.routeSwitch button{border:0;background:transparent;padding:8px 15px}
+#routeOn[aria-pressed=true]{background:#006c60;color:#fff}
+#routeOff[aria-pressed=true]{background:#465a6b;color:#fff}
+#routeStatus{margin-top:-8px}
+.routePair{grid-template-columns:minmax(0,2fr) minmax(145px,1fr)}
+#mailSource{color:#39596b;font-size:14px}
+@media(max-width:800px){
+ #mailSettingsPanel .mailGrid,.routePair{grid-template-columns:minmax(0,1fr)}
+ #templateRoutes{max-height:200px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #templateRoutes button{padding:7px;font-size:14px;grid-template-columns:1fr;justify-items:start}
+}
 </style><header><div class="brand"><span class="markLogo" aria-hidden="true">▤</span><h1>Lastekort</h1></div><nav aria-label="Arbeidsflate"><button id="newTab" aria-pressed="true">Nytt lastekort</button><button id="savedTab">Lagrede lastekort</button><button id="mailTab" aria-pressed="false" aria-controls="mailPanel">Send E-post</button><button id="adminTab">Admin</button></nav><span class="terminal" id="terminal"></span></header><main>
 <div id="notice" role="alert"></div>
 
@@ -180,6 +206,7 @@ header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{back
    <label>Destinasjon<select id="mailDest" disabled><option value="">Velg destinasjon</option></select></label>
    <label><span id="unitLabel">Container- eller trallenummer</span><input id="mailNumber" type="text" maxlength="64" autocomplete="off" placeholder="Skriv inn nummer" disabled></label>
    <div class="mailLook">
+    <p id="mailSource" hidden></p>
     <button id="lookupNumber" disabled>Hent siste nummer fra lagrede lastekort</button>
     <p id="lookupStatus" role="status"></p>
     <button id="usePrevious" hidden></button>
@@ -221,15 +248,35 @@ header nav button:hover:not(:disabled),header nav button[aria-pressed=true]{back
 </div>
 <div id="mailSettingsPanel" hidden>
  <div class="archiveHeader">
-  <div><h2>Mail Settings</h2><p>Tilpass e-posten for hver destinasjon. Fyll inn mottaker for å gjøre en destinasjon klar til bruk.</p></div>
+  <div><h2>Mail Settings</h2><p>Aktiver destinasjonene som skal vises i Send E-post. Flere maler kan hente nummer fra samme lastekort.</p></div>
   <button id="importMail">Importer mottakere</button>
   <input type="file" id="mailFile" accept=".json,application/json" hidden>
  </div>
  <div id="mailEditor" hidden>
   <div class="mailGrid">
-   <div id="templateRoutes" role="group" aria-label="Velg destinasjon"></div>
+   <div class="mailSidebar">
+    <button id="addMailRoute" aria-expanded="false" aria-controls="newMailForm">＋ Ny e-postdestinasjon</button>
+    <form id="newMailForm" hidden>
+     <label>Navn i Send E-post<input id="newMailName" maxlength="80" placeholder="F.eks. Oslo kveld" required></label>
+     <label>Hent nummer fra<select id="newMailSheet" required></select></label>
+     <div><button class="primary" type="submit">Legg til</button> <button type="button" id="cancelMailRoute">Avbryt</button></div>
+     <small id="newMailError" role="alert"></small>
+    </form>
+    <div id="templateRoutes" role="group" aria-label="Velg destinasjon"></div>
+   </div>
    <div class="mailFields">
-    <label>Enhet<select id="editUnit"><option>Container</option><option>Tralle</option></select></label>
+    <div class="routeHeading">
+     <h3 id="currentMailRoute"></h3>
+     <div class="routeSwitch" role="group" aria-label="Synlighet i Send E-post">
+      <button id="routeOn" aria-pressed="false">Aktiv</button>
+      <button id="routeOff" aria-pressed="false">Inaktiv</button>
+     </div>
+    </div>
+    <small id="routeStatus" role="status"></small>
+    <div class="routePair">
+     <label>Hent nummer fra (Lastesoner)<select id="editSheet"></select></label>
+     <label>Enhet<select id="editUnit"><option>Container</option><option>Tralle</option></select></label>
+    </div>
     <label>Til<input id="editTo" autocomplete="off" maxlength="1500" placeholder="Skill flere adresser med semikolon"></label>
     <label>Kopi (CC)<input id="editCc" autocomplete="off" maxlength="1500" placeholder="Valgfritt"></label>
     <label>Emne<input id="editSubject" maxlength="250"></label>
@@ -937,12 +984,18 @@ function adminView(stats,mail=false){
 }
 action('settingsTab',()=>adminView(false));action('statsTab',()=>adminView(true));
 action('mailSettingsTab',async()=>{
- if(!$('mailSettingsPanel').hidden&&!$('mailEditor').hidden)return;
+ if(!$('mailSettingsPanel').hidden&&!$('mailEditor').hidden&&mailDirty)return;
  adminView(false,true);await editTemplates()
 });
 action('refreshStats',pollStats);
 document.addEventListener('visibilitychange',()=>{if(statsVisible())pollStats();else stopStats()});
-function logout(){mailDirty=false;editMail=null;auth='';zoneData={};zoneSnapshot={};adminView(false);$('pass').value='';$('routeMsg').textContent=''}
+function logout(){
+ editRequest++;mailDirty=false;editMail=null;auth='';
+ $('templateRoutes').replaceChildren();$('mailEditor').hidden=true;
+ for(const id of Object.values(mailInputs))$(id).value='';
+ $('editSheet').replaceChildren();$('newMailForm').reset();$('newMailSheet').replaceChildren();
+ for(const id of ['currentMailRoute','exampleSubject','mailSaved','routeStatus'])$(id).textContent='';
+ zoneData={};zoneSnapshot={};adminView(false);$('pass').value='';$('routeMsg').textContent=''}
 async function loadAdmin(){
  const data=await(await adminRequest('/admin')).json();zoneData=data.postnumre;zoneSnapshot=data.soner;
  const map=$('zoneMap');map.replaceChildren();
@@ -1125,11 +1178,13 @@ function draft(){
 }
 function clearLookup(){
  lookupRequest++;olderNumber='';$('usePrevious').hidden=true;$('lookupStatus').textContent='';
- $('lookupNumber').disabled=!$('mailDest').value
+ $('lookupNumber').disabled=!mailRoutes[$('mailDest').value]?.sheet
 }
 function changeMailRoute(){
  clearLookup();
- const route=mailRoutes[$('mailDest').value];
+ const dest=$('mailDest').value, route=mailRoutes[dest];
+ $('mailSource').hidden=!route||route.sheet===dest;
+ $('mailSource').textContent=route?.sheet?'Henter nummer fra '+route.sheet:'Kobling mangler. Skriv inn nummeret manuelt.';
  $('unitLabel').textContent=route?route.type+'nummer':'Container- eller trallenummer';
  $('mailNumber').value='';$('mailNumber').disabled=!route;draft()
 }
@@ -1141,19 +1196,17 @@ async function openComposer(){
  if(request!==mailRequest||$('mailPanel').hidden)return;
  mailRoutes=data.routes;
  for(const dest of Object.keys(mailRoutes))option(select,dest,dest);
- select.disabled=false
+ select.disabled=!select.options[1];
+ if(select.disabled)$('mailStatus').textContent='Ingen aktive e-postdestinasjoner. Aktiver en destinasjon i Admin → Mail Settings.'
 }
 $('mailDest').onchange=changeMailRoute;
 $('mailNumber').oninput=()=>{clearLookup();draft()};
-function archiveUnit(entry,dest){
- const names=new Set([dest.toLowerCase()]);
- if(dest==='Trondheim')names.add('tr.heim');
- for(const [sheet,alias] of Object.entries(config?.aliases||{})){
-  if(alias.toLowerCase()===dest.toLowerCase())names.add(sheet.toLowerCase())
- }
- for(const label of (entry.ruter||'').split(/\),\s+(?=[^,()]+\s+\()/)){
-  const pos=label.indexOf(' (');
-  if(pos<1||!names.has(label.slice(0,pos).trim().toLowerCase()))continue;
+function archiveUnit(entry,sheet){
+ // Use the exact saved sheet name, never a prefix or the mail template name.
+ if(!sheet)return '';
+ for(const label of (entry.ruter||'').split(/\),\s+/)){
+  const pos=label.lastIndexOf(' (');
+  if(pos<1||label.slice(0,pos).trim().toLowerCase()!==sheet.toLowerCase())continue;
   const unit=label.slice(pos+2).replace(/\)$/,'').trim();
   if(unit&&unit.length<=64&&!/[\u0000-\u001f\u007f]/.test(unit))return unit
  }
@@ -1161,7 +1214,8 @@ function archiveUnit(entry,dest){
 }
 action('lookupNumber',async()=>{
  clearLookup();
- const dest=$('mailDest').value, request=lookupRequest;
+ const dest=mailRoutes[$('mailDest').value]?.sheet, request=lookupRequest;
+ if(!dest)return;
  const status=$('lookupStatus');
  $('lookupNumber').disabled=true;status.textContent='Henter fra arkivet …';
  try{
@@ -1191,41 +1245,93 @@ action('usePrevious',()=>{
 });
 
 let editMail=null,editRoute='',editRequest=0,mailDirty=false;
-const mailInputs={type:'editUnit',to:'editTo',cc:'editCc',subject:'editSubject',body:'editBody'};
+const mailInputs={sheet:'editSheet',type:'editUnit',to:'editTo',cc:'editCc',subject:'editSubject',body:'editBody'};
+function sourceLabelMail(s){
+ const label=s.label===s.sheet?s.sheet:s.label+' ('+s.sheet+')';
+ return label+(s.zones.length?' · Sone '+s.zones.join(', '):' · Uten sone')
+}
+function fillSources(select,chosen){
+ select.replaceChildren();
+ if(!chosen)option(select,'','Velg destinasjon');
+ else if(!editMail.sources.some(s=>s.sheet===chosen))option(select,chosen,'Mangler i Lastesoner – '+chosen);
+ for(const source of editMail.sources)option(select,source.sheet,sourceLabelMail(source));
+ select.value=chosen
+}
 function renderMailTabs(){
  for(const button of $('templateRoutes').children){
   const name=button.dataset.route, row=editMail.routes[name];
   button.setAttribute('aria-pressed',name===editRoute);
-  button.lastChild.textContent=row.to.trim()?row.type:'Mangler mottaker'
+  const badge=button.querySelector('span');
+  badge.textContent=row.active?'Aktiv':'Inaktiv';badge.className=row.active?'on':'';
+  button.lastChild.textContent=(row.to.trim()?row.type:'Mangler mottaker')+' · '+row.sheet
  }
  const row=editMail.routes[editRoute];
+ const missing=!editMail.sources.some(s=>s.sheet===row.sheet);
+ $('currentMailRoute').textContent=editRoute;
+ $('routeOn').setAttribute('aria-pressed',row.active);
+ $('routeOff').setAttribute('aria-pressed',!row.active);
+ $('routeStatus').classList.toggle('alert',missing||row.active&&!row.to.trim());
+ $('routeStatus').textContent=missing?'Koblingen mangler. Velg en ny destinasjon for å hente nummer fra arkivet.':
+  !row.active?'Skjult i Send E-post. Malen og mottakerne beholdes.':
+  !row.to.trim()?'Vises i Send E-post. Legg til mottaker for å kunne åpne et utkast.':'Vises i Send E-post.';
  $('exampleSubject').textContent=mailTemplate(row.subject,editRoute,row.type,'2377')
 }
 function showMailEditor(name){
  editRoute=name;
+ fillSources($('editSheet'),editMail.routes[name].sheet);
  for(const [key,id] of Object.entries(mailInputs))$(id).value=editMail.routes[name][key];
  renderMailTabs()
 }
+function mailChanged(){
+ mailDirty=true;$('mailSaved').textContent='Ulagrede endringer';renderMailTabs()
+}
 for(const [key,id] of Object.entries(mailInputs)){
- $(id).oninput=()=>{
-  editMail.routes[editRoute][key]=$(id).value;
-  mailDirty=true;$('mailSaved').textContent='Ulagrede endringer';renderMailTabs()
+ $(id).oninput=()=>{editMail.routes[editRoute][key]=$(id).value;mailChanged()}
+}
+for(const [id,active] of [['routeOn',true],['routeOff',false]]){
+ action(id,()=>{editMail.routes[editRoute].active=active;mailChanged()})
+}
+function mailRouteButtons(name){
+ const tabs=$('templateRoutes');tabs.replaceChildren();
+ for(const dest of Object.keys(editMail.routes)){
+  const btn=el('button');btn.textContent=dest;btn.dataset.route=dest;btn.append(el('span'),el('small'));
+  btn.onclick=()=>showMailEditor(dest);tabs.append(btn)
+ }
+ showMailEditor(name)
+}
+function newMailForm(open){
+ $('newMailForm').hidden=!open;
+ $('addMailRoute').setAttribute('aria-expanded',open);
+ $('newMailError').textContent='';
+ if(open){
+  $('newMailName').value='';fillSources($('newMailSheet'),'');$('newMailName').focus()
  }
 }
+action('addMailRoute',()=>newMailForm($('newMailForm').hidden));
+action('cancelMailRoute',()=>newMailForm(false));
+$('newMailForm').onsubmit=e=>{
+ e.preventDefault();
+ const name=$('newMailName').value.trim(), sheet=$('newMailSheet').value;
+ const lower=name.toLocaleLowerCase('nb-NO');
+ if(!name||!sheet||['__proto__','prototype','constructor'].includes(lower)||
+    Object.keys(editMail.routes).some(k=>k.toLocaleLowerCase('nb-NO')===lower)){
+  $('newMailError').textContent='Velg et ledig navn og en destinasjon fra Lastesoner.';return
+ }
+ editMail.routes[name]={active:false,sheet,type:'Container',to:'',cc:'',body:'',
+  subject:'FG | SANDEFJORD - '+name.toLocaleUpperCase('nb-NO')+' | {type}: {nummer}'};
+ newMailForm(false);mailRouteButtons(name);mailChanged();
+ $('templateRoutes').scrollTop=$('templateRoutes').scrollHeight;
+ $('editTo').focus()
+};
 async function editTemplates(){
  if(mailDirty&&editMail){$('mailEditor').hidden=false;return}
  const request=++editRequest;
  $('mailEditor').hidden=true;$('importMail').disabled=true;$('mailSaved').textContent='';
- const data=await(await api('/mail/settings',{cache:'no-store'})).json();
+ const data=await(await adminRequest('/admin/mail',{cache:'no-store'})).json();
  if(request!==editRequest||!auth||$('mailSettingsPanel').hidden)return;
  editMail=data;
- const names=Object.keys(data.routes), tabs=$('templateRoutes');
- tabs.replaceChildren();
- for(const name of names){
-  const btn=el('button');btn.textContent=name;btn.dataset.route=name;btn.append(el('small'));
-  btn.onclick=()=>showMailEditor(name);tabs.append(btn)
- }
- showMailEditor(names[0]);$('mailEditor').hidden=false;$('importMail').disabled=false
+ newMailForm(false);mailRouteButtons(Object.keys(data.routes)[0]);
+ $('mailEditor').hidden=false;$('importMail').disabled=false
 }
 action('importMail',()=>$('mailFile').click());
 $('mailFile').onchange=async()=>{
@@ -1235,7 +1341,9 @@ $('mailFile').onchange=async()=>{
   if(file.size>50000)throw Error();
   const data=JSON.parse(await file.text()), names=Object.keys(data);
   if(state!==editMail||!auth)return;
-  if(!names.length||names.some(n=>!Object.hasOwn(state.routes,n)||typeof data[n]?.to!=='string'||typeof data[n]?.cc!=='string'))throw Error();
+  if(!names.length||names.some(n=>typeof data[n]?.to!=='string'||typeof data[n]?.cc!=='string'))throw Error();
+  const unknown=names.filter(name=>!Object.hasOwn(state.routes,name));
+  if(unknown.length){notice('Opprett e-postdestinasjonen før import: '+unknown.join(', '));return}
   if(!confirm('Erstatte Til og Kopi for '+names.join(', ')+'? Trykk Lagre endringer etter kontroll.'))return;
   for(const n of names){state.routes[n].to=mailList(data[n].to).join('; ');state.routes[n].cc=mailList(data[n].cc).join('; ')}
   mailDirty=true;showMailEditor(names[0]);$('mailSaved').textContent='Mottakere importert. Kontroller og lagre endringene.'

@@ -255,17 +255,48 @@ def without_attachment(job:str,position:int,expected:int):
     return result
 
 # Addresses and message text stay in the private settings database.
-MAIL_ROUTES = ('Bergen', 'Stavanger', 'Oslo', 'Trondheim')
+# Keep existing recipient lists and templates when the set of Excel sheets changes.
+MAIL_ORIGINAL = ('Bergen', 'Stavanger', 'Oslo', 'Trondheim')
 MAIL_FIELDS = {'type': 12, 'to': 1500, 'cc': 1500, 'subject': 250, 'body': 4000}
 
 
-def default_mail():
-    return {name: {
-        'type': 'Tralle' if name == 'Stavanger' else 'Container',
-        'to': '', 'cc': '', 'body': '',
-        'subject': 'FG | SANDEFJORD - ' + ('ALNABRU' if name == 'Oslo' else name.upper())
-                   + ' | {type}: {nummer}',
-    } for name in MAIL_ROUTES}
+def mail_sources(con):
+    zones = {}
+    for zone, sheet in con.execute('SELECT zone, sheet FROM zones ORDER BY zone'):
+        zones.setdefault(sheet, []).append(zone)
+    aliases = {'Oslo Export': 'Oslo Eksport', **PROFILE['aliases']}
+    return [dict(sheet=sheet, label=aliases.get(sheet, sheet), zones=zones.get(sheet, []))
+            for sheet, in con.execute('SELECT name FROM destinations ORDER BY rowid')]
+
+
+def mail_defaults(name, sheet, active):
+    return dict(type='Tralle' if name == 'Stavanger' else 'Container',
+                to='', cc='', body='', active=active, sheet=sheet,
+                subject='FG | SANDEFJORD - ' + ('ALNABRU' if name == 'Oslo' else name.upper())
+                        + ' | {type}: {nummer}')
+
+
+def mail_state(con):
+    sources = mail_sources(con)
+    row = con.execute('SELECT revision, templates FROM mail_settings WHERE id=1').fetchone()
+    stored = json.loads(row[1]) if row else {}
+    routes = {}
+    # Legacy records only have the five template fields. Add links on read,
+    # so no database rewrite is needed when the server is updated.
+    for name in dict.fromkeys([*MAIL_ORIGINAL, *stored]):
+        sheet = next((item['sheet'] for item in sources if item['label'] == name), name)
+        entry = mail_defaults(name, sheet, name in MAIL_ORIGINAL)
+        entry.update(stored.get(name, {}))
+        for field in ('to', 'cc'):
+            entry[field] = mail_addresses(entry[field])
+        routes[name] = entry
+    names = {name.casefold() for name in routes}
+    for source in sources:
+        name, sheet = source['label'], source['sheet']
+        if name.casefold() not in names and sheet.casefold() not in names:
+            routes[name] = mail_defaults(name, sheet, False)
+            names.add(name.casefold())
+    return dict(revision=row[0] if row else 0, routes=routes, sources=sources)
 
 
 def mail_addresses(text):
@@ -282,15 +313,28 @@ def mail_addresses(text):
     return '; '.join(addresses)
 
 
-def validate_mail(routes):
-    if not isinstance(routes, dict) or set(routes) != set(MAIL_ROUTES):
-        raise ValueError('Ugyldige e-postdestinasjoner.')
+def validate_mail(routes, state):
+    existing = state['routes']
+    if not isinstance(routes, dict) or not existing.keys() <= routes.keys():
+        raise ValueError('Destinasjonslisten er endret. Åpne Mail Settings på nytt.')
+    sources = {item['sheet'] for item in state['sources']}
     result = {}
-    for name in MAIL_ROUTES:
-        row = routes[name]
-        if not isinstance(row, dict) or set(row) != set(MAIL_FIELDS):
+    seen = set()
+    for name, row in routes.items():
+        if (not name.strip() or name.strip() != name or len(name) > 80
+                or re.search(r'[\x00-\x1f\x7f]', name)
+                or name.casefold() in seen
+                or (name not in existing and name.casefold() in ('__proto__', 'constructor', 'prototype'))):
+            raise ValueError('Velg et unikt navn på inntil 80 tegn.')
+        seen.add(name.casefold())
+        if not isinstance(row, dict) or set(row) != set(MAIL_FIELDS) | {'active','sheet'}:
             raise ValueError(f'Ugyldig e-postmal for {name}.')
-        fields = {}
+        sheet = row['sheet']
+        if type(row['active']) is not bool or not isinstance(sheet, str):
+            raise ValueError(f'Kontroller status og kobling for {name}.')
+        if sheet not in sources and sheet != existing.get(name, {}).get('sheet'):
+            raise ValueError(f'Velg en gyldig destinasjon fra Lastesoner for {name}.')
+        fields = dict(active=row['active'], sheet=sheet)
         for key, limit in MAIL_FIELDS.items():
             value = row[key]
             if not isinstance(value, str) or len(value) > limit:
@@ -310,27 +354,42 @@ def validate_mail(routes):
     return result
 
 
+def load_mail():
+    with sqlite3.connect(kort.DB) as con:
+        con.execute('BEGIN')
+        return mail_state(con)
+
+
 @app.get('/mail/settings')
 def read_mail():
-    with sqlite3.connect(kort.DB) as con:
-        row = con.execute('SELECT revision, templates FROM mail_settings WHERE id=1').fetchone()
-    return JSONResponse(dict(revision=row[0] if row else 0,
-                             routes=validate_mail(json.loads(row[1])) if row else default_mail()),
+    state = load_mail()
+    sources = {item['sheet'] for item in state['sources']}
+    active = {name: row for name, row in state['routes'].items() if row['active']}
+    for row in active.values():
+        if row['sheet'] not in sources:
+            row['sheet'] = ''
+    return JSONResponse(dict(revision=state['revision'], routes=active),
                         headers={'Cache-Control':'no-store'})
+
+
+@app.get('/admin/mail', dependencies=[Depends(admin)])
+def edit_mail():
+    return JSONResponse(load_mail(), headers={'Cache-Control':'no-store'})
 
 
 @app.put('/admin/mail', dependencies=[Depends(admin)])
 def save_mail(body: dict):
-    templates = validate_mail(body.get('routes'))
     revision = body.get('revision')
     with sqlite3.connect(kort.DB) as con:
         con.execute('BEGIN IMMEDIATE')
-        row = con.execute('SELECT revision FROM mail_settings WHERE id=1').fetchone()
-        if type(revision) is not int or revision != (row[0] if row else 0):
-            raise HTTPException(409, 'En annen administrator har lagret endringer. Åpne Mail Settings på nytt.')
+        state = mail_state(con)
+        if (type(revision) is not int or revision != state['revision']
+                or body.get('sources') != state['sources']):
+            raise HTTPException(409, 'E-postmaler eller lastesoner er endret. Åpne Mail Settings på nytt.')
+        templates = validate_mail(body.get('routes'), state)
         con.execute('INSERT OR REPLACE INTO mail_settings (id, revision, templates) VALUES (1, ?, ?)',
                     (revision + 1, json.dumps(templates, ensure_ascii=False)))
-    return dict(revision=revision+1, routes=templates)
+    return dict(revision=revision+1, routes=templates, sources=state['sources'])
 
 
 @app.get('/admin/statistikk',dependencies=[Depends(admin)])
